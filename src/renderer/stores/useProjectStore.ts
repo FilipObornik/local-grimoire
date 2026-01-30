@@ -13,7 +13,9 @@ interface ProjectState {
   setIsLoading: (loading: boolean) => void;
 
   openFolder: () => Promise<void>;
+  openFolderPath: (path: string) => Promise<void>;
   refreshFileTree: () => Promise<void>;
+  restoreLastFolder: () => Promise<void>;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -35,9 +37,30 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const tree = await window.electronAPI.readDirectory(path);
         set({ rootPath: path, fileTree: tree });
 
+        // Save last opened folder to settings
+        await window.electronAPI.setSettings({ lastOpenedFolder: path });
+
         // Start watching the directory
         await window.electronAPI.watchDirectory(path);
       }
+    } catch (error) {
+      console.error('Error opening folder:', error);
+    } finally {
+      set({ isLoading: false });
+    }
+  },
+
+  openFolderPath: async (path: string) => {
+    set({ isLoading: true });
+    try {
+      const tree = await window.electronAPI.readDirectory(path);
+      set({ rootPath: path, fileTree: tree });
+
+      // Save last opened folder to settings
+      await window.electronAPI.setSettings({ lastOpenedFolder: path });
+
+      // Start watching the directory
+      await window.electronAPI.watchDirectory(path);
     } catch (error) {
       console.error('Error opening folder:', error);
     } finally {
@@ -54,6 +77,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set({ fileTree: tree });
     } catch (error) {
       console.error('Error refreshing file tree:', error);
+    }
+  },
+
+  restoreLastFolder: async () => {
+    try {
+      const settings = await window.electronAPI.getSettings();
+      if (settings.lastOpenedFolder) {
+        const { openFolderPath } = get();
+        await openFolderPath(settings.lastOpenedFolder);
+      }
+    } catch (error) {
+      console.error('Error restoring last folder:', error);
     }
   },
 }));

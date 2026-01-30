@@ -8,6 +8,8 @@ interface EditorState {
 
   openFile: (path: string) => Promise<void>;
   closeTab: (tabId: string) => void;
+  closeAllTabs: () => Promise<void>;
+  closeOtherTabs: (tabId: string) => Promise<void>;
   setActiveTab: (tabId: string) => void;
   updateTabContent: (tabId: string, content: string) => void;
   saveTab: (tabId: string) => Promise<void>;
@@ -67,6 +69,25 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
 
     set({ tabs: newTabs, activeTabId: newActiveTabId });
+  },
+
+  closeAllTabs: async () => {
+    const { tabs, saveTab } = get();
+    // Save all dirty tabs first
+    const dirtyTabs = tabs.filter((t) => t.isDirty);
+    await Promise.all(dirtyTabs.map((t) => saveTab(t.id)));
+    set({ tabs: [], activeTabId: null });
+  },
+
+  closeOtherTabs: async (tabId: string) => {
+    const { tabs, saveTab } = get();
+    // Save all dirty tabs except the one we're keeping
+    const dirtyTabs = tabs.filter((t) => t.isDirty && t.id !== tabId);
+    await Promise.all(dirtyTabs.map((t) => saveTab(t.id)));
+    const tabToKeep = tabs.find((t) => t.id === tabId);
+    if (tabToKeep) {
+      set({ tabs: [tabToKeep], activeTabId: tabId });
+    }
   },
 
   setActiveTab: (tabId: string) => {
