@@ -133,9 +133,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   executeClaudeCommand: (
     prompt: string,
     workingDir: string,
-    sessionId?: string | null
+    sessionId?: string | null,
+    workspaceId?: string | null
   ): Promise<{ success: boolean; output: string; error?: string }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CLAUDE_EXECUTE, prompt, workingDir, sessionId),
+    ipcRenderer.invoke(IPC_CHANNELS.CLAUDE_EXECUTE, prompt, workingDir, sessionId, workspaceId),
 
   onClaudeStream: (callback: (data: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data);
@@ -202,7 +203,8 @@ declare global {
       executeClaudeCommand: (
         prompt: string,
         workingDir: string,
-        sessionId?: string | null
+        sessionId?: string | null,
+        workspaceId?: string | null
       ) => Promise<{ success: boolean; output: string; error?: string }>;
       onClaudeStream: (callback: (data: unknown) => void) => () => void;
       cancelClaudeCommand: () => Promise<void>;

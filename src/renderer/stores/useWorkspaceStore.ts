@@ -64,6 +64,7 @@ interface WorkspaceState {
   // Getters and setters for current workspace state
   getCurrentState: () => WorkspaceSessionState | null;
   updateCurrentState: (partial: Partial<WorkspaceSessionState>) => void;
+  updateWorkspaceState: (workspaceId: string, partial: Partial<WorkspaceSessionState>) => void;
 
   // Message helpers
   addMessage: (message: ClaudeMessage) => void;
@@ -221,11 +222,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const existingState = updatedStates.get(id);
       const initialState = existingState || createEmptySessionState();
 
-      // Only load from disk if we don't have messages in memory (fresh start/refresh)
-      if (!existingState || existingState.messages.length === 0) {
-        initialState.messages = conversationData.messages;
-        initialState.sessionId = conversationData.sessionId;
-      }
+      // Always load conversation from disk - Claude CLI persists messages there
+      // This ensures we get the latest messages even if streaming happened while in another workspace
+      initialState.messages = conversationData.messages;
+      initialState.sessionId = conversationData.sessionId;
       updatedStates.set(id, initialState);
 
       // Load file tree for workspace
@@ -425,6 +425,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const newStates = new Map(workspaceStates);
     newStates.set(currentWorkspaceId, { ...currentState, ...partial });
+    set({ workspaceStates: newStates });
+  },
+
+  updateWorkspaceState: (workspaceId: string, partial: Partial<WorkspaceSessionState>) => {
+    const { workspaceStates } = get();
+    const state = workspaceStates.get(workspaceId);
+    if (!state) return;
+
+    const newStates = new Map(workspaceStates);
+    newStates.set(workspaceId, { ...state, ...partial });
     set({ workspaceStates: newStates });
   },
 

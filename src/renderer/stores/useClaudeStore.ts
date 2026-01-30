@@ -216,9 +216,28 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     set({ isLoading: true, error: null });
     resetStreamingState();
 
-    // Set up stream listener
-    const unsubscribe = window.electronAPI.onClaudeStream((data: unknown) => {
-      const streamMsg = data as StreamMessage;
+    // Set up stream listener with workspace filtering
+    const unsubscribe = window.electronAPI.onClaudeStream(async (data: unknown) => {
+      const streamMsg = data as StreamMessage & { workspaceId?: string | null };
+
+      // Get CURRENT workspace ID (not from closure) to handle workspace switches during streaming
+      const { useWorkspaceStore } = await import('./useWorkspaceStore');
+      const currentWorkspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+      const isFromDifferentWorkspace = streamMsg.workspaceId && currentWorkspaceId && streamMsg.workspaceId !== currentWorkspaceId;
+
+      // Handle result messages for other workspaces - update their loading state
+      if (isFromDifferentWorkspace && streamMsg.type === 'result') {
+        console.log('[Claude] Result message for different workspace:', streamMsg.workspaceId, '- updating its loading state');
+        useWorkspaceStore.getState().updateWorkspaceState(streamMsg.workspaceId, { isClaudeRunning: false });
+        return;
+      }
+
+      // Filter out other messages from different workspaces
+      if (isFromDifferentWorkspace) {
+        console.log('[Claude] Ignoring message from different workspace:', streamMsg.workspaceId, 'current:', currentWorkspaceId);
+        return;
+      }
+
       console.log('[Claude] Stream message:', streamMsg.type, streamMsg);
       handleStreamMessage(streamMsg);
 
@@ -232,8 +251,8 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     });
 
     try {
-      // Pass sessionId to continue conversation if we have one
-      const result = await window.electronAPI.executeClaudeCommand(prompt, workingDir, sessionId);
+      // Pass sessionId to continue conversation if we have one, and workspaceId for routing
+      const result = await window.electronAPI.executeClaudeCommand(prompt, workingDir, sessionId, workspaceId);
 
       if (!result.success) {
         set({ error: result.error || 'Unknown error occurred' });

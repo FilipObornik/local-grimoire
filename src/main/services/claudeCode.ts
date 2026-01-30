@@ -20,6 +20,7 @@ function parseStreamLine(line: string): StreamMessage | null {
 }
 
 let currentProcess: ChildProcess | null = null;
+let currentWorkspaceId: string | null = null;
 
 function findClaudePath(): string | null {
   try {
@@ -66,7 +67,9 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
   // Execute Claude command
   ipcMain.handle(
     IPC_CHANNELS.CLAUDE_EXECUTE,
-    async (_event, prompt: string, workingDir: string, sessionId?: string | null) => {
+    async (_event, prompt: string, workingDir: string, sessionId?: string | null, workspaceId?: string | null) => {
+      // Track which workspace initiated this request
+      currentWorkspaceId = workspaceId || null;
       const claudePath = findClaudePath();
       if (!claudePath) {
         return {
@@ -112,10 +115,10 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
           for (const line of lines) {
             const parsed = parseStreamLine(line);
             if (parsed) {
-              // Send structured streaming updates
+              // Send structured streaming updates with workspaceId for routing
               const windows = BrowserWindow.getAllWindows();
               windows.forEach((win) => {
-                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, parsed);
+                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, { ...parsed, workspaceId: currentWorkspaceId });
               });
             }
           }
@@ -132,12 +135,13 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
             if (parsed) {
               const windows = BrowserWindow.getAllWindows();
               windows.forEach((win) => {
-                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, parsed);
+                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, { ...parsed, workspaceId: currentWorkspaceId });
               });
             }
           }
 
           currentProcess = null;
+          currentWorkspaceId = null;
           if (code === 0) {
             resolve({ success: true, output });
           } else {
