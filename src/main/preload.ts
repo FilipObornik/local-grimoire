@@ -82,8 +82,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ): Promise<{ success: boolean; output: string; error?: string }> =>
     ipcRenderer.invoke(IPC_CHANNELS.CLAUDE_EXECUTE, prompt, workingDir),
 
-  onClaudeStream: (callback: (data: string) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: string) => callback(data);
+  onClaudeStream: (callback: (data: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data);
     ipcRenderer.on(IPC_CHANNELS.CLAUDE_STREAM, listener);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.CLAUDE_STREAM, listener);
   },
@@ -116,7 +116,7 @@ declare global {
         prompt: string,
         workingDir: string
       ) => Promise<{ success: boolean; output: string; error?: string }>;
-      onClaudeStream: (callback: (data: string) => void) => () => void;
+      onClaudeStream: (callback: (data: unknown) => void) => () => void;
       cancelClaudeCommand: () => Promise<void>;
       checkClaudeInstalled: () => Promise<{ installed: boolean; path?: string; error?: string }>;
       getSettings: () => Promise<Settings>;

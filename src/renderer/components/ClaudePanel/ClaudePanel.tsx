@@ -3,14 +3,80 @@ import { useClaudeStore } from '../../stores/useClaudeStore';
 import { useProjectStore } from '../../stores/useProjectStore';
 import MessageItem from './MessageItem';
 
+function LoadingDots() {
+  return (
+    <div className="flex items-center gap-1 px-3 py-2">
+      <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.3s]" />
+      <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:-0.15s]" />
+      <div className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce" />
+    </div>
+  );
+}
+
+function ThinkingBlock({ thinking }: { thinking: string }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  if (!thinking) return null;
+
+  return (
+    <div className="rounded border border-purple-500/30 bg-purple-500/5 overflow-hidden">
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-purple-500/10 transition-colors"
+      >
+        <svg
+          className="w-4 h-4 text-purple-400"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+          />
+        </svg>
+        <span className="text-xs text-purple-400 font-medium">Thinking...</span>
+        <svg
+          className={`w-4 h-4 text-muted-foreground ml-auto transition-transform ${
+            isExpanded ? 'rotate-180' : ''
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {isExpanded && (
+        <div className="px-3 py-2 border-t border-purple-500/20 text-xs text-muted-foreground whitespace-pre-wrap max-h-60 overflow-y-auto">
+          {thinking}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 export default function ClaudePanel() {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const { messages, isLoading, isInstalled, error, sendPrompt, cancelRequest, checkInstalled } =
-    useClaudeStore();
+  const {
+    messages,
+    isLoading,
+    isInstalled,
+    error,
+    sendPrompt,
+    cancelRequest,
+    checkInstalled,
+    currentThinking,
+  } = useClaudeStore();
   const { rootPath } = useProjectStore();
+
+  const hasStreamingContent = !!currentThinking || messages.length > 0;
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -66,7 +132,7 @@ export default function ClaudePanel() {
 
       {/* Messages */}
       <div className="flex-1 overflow-auto p-3 space-y-4">
-        {messages.length === 0 && (
+        {messages.length === 0 && !hasStreamingContent && (
           <div className="text-center text-muted-foreground text-sm py-8">
             <p>Ask Claude about your project.</p>
             <p className="mt-2 text-xs">
@@ -77,18 +143,25 @@ export default function ClaudePanel() {
         {messages.map((message, index) => (
           <MessageItem key={index} message={message} />
         ))}
+
+        {/* Thinking block during streaming */}
+        {isLoading && currentThinking && <ThinkingBlock thinking={currentThinking} />}
+
+        {/* Loading dots while Claude is working */}
+        {isLoading && <LoadingDots />}
+
+        {/* Cancel button */}
         {isLoading && (
-          <div className="flex items-center gap-2 text-muted-foreground text-sm">
-            <div className="animate-spin w-4 h-4 border-2 border-primary border-t-transparent rounded-full" />
-            <span>Thinking...</span>
+          <div className="flex justify-end">
             <button
               onClick={cancelRequest}
-              className="ml-auto text-xs text-red-400 hover:text-red-300"
+              className="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded border border-red-400/30 hover:border-red-400/50 transition-colors"
             >
               Cancel
             </button>
           </div>
         )}
+
         {error && (
           <div className="p-2 bg-red-500/10 border border-red-500/30 rounded text-red-400 text-sm">
             {error}

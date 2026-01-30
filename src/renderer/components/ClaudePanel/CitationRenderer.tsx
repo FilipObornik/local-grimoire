@@ -52,63 +52,96 @@ function CitationLink({ citation }: { citation: ParsedCitation }) {
   return (
     <button
       onClick={handleClick}
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-accent/20 text-accent hover:bg-accent/30 rounded text-xs font-mono transition-colors cursor-pointer"
+      className="text-accent hover:underline font-mono text-xs cursor-pointer"
       title={`Go to ${citation.filePath}${citation.lineStart ? `:${citation.lineStart}` : ''}`}
     >
-      <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-        <path
-          fillRule="evenodd"
-          d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
-          clipRule="evenodd"
-        />
-      </svg>
-      {formatCitationDisplay(citation)}
+      [{formatCitationDisplay(citation)}]
     </button>
   );
 }
 
-export default function CitationRenderer({ content }: CitationRendererProps) {
-  const citations = useMemo(() => parseCitations(content), [content]);
+// Render text with inline citations
+function TextWithCitations({ text }: { text: string }) {
+  const citations = useMemo(() => parseCitations(text), [text]);
 
-  // If no citations, render as plain markdown
   if (citations.length === 0) {
-    return (
-      <div className="prose prose-invert prose-sm max-w-none">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
-      </div>
-    );
+    return <>{text}</>;
   }
 
-  // Split content by citations and render with clickable links
   const parts: (string | ParsedCitation)[] = [];
   let lastIndex = 0;
 
   for (const citation of citations) {
     if (citation.startIndex > lastIndex) {
-      parts.push(content.slice(lastIndex, citation.startIndex));
+      parts.push(text.slice(lastIndex, citation.startIndex));
     }
     parts.push(citation);
     lastIndex = citation.endIndex;
   }
 
-  if (lastIndex < content.length) {
-    parts.push(content.slice(lastIndex));
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
   }
 
   return (
-    <div className="prose prose-invert prose-sm max-w-none">
+    <>
       {parts.map((part, index) => {
         if (typeof part === 'string') {
-          // Render markdown for text parts
-          return (
-            <ReactMarkdown key={index} remarkPlugins={[remarkGfm]}>
-              {part}
-            </ReactMarkdown>
-          );
+          return <span key={index}>{part}</span>;
         }
-        // Render citation link
         return <CitationLink key={index} citation={part} />;
       })}
+    </>
+  );
+}
+
+export default function CitationRenderer({ content }: CitationRendererProps) {
+  // Custom components for ReactMarkdown that handle citations in text
+  const components = useMemo(
+    () => ({
+      // Handle text nodes to inject citations
+      p: ({ children }: { children: React.ReactNode }) => (
+        <p>
+          {Array.isArray(children)
+            ? children.map((child, i) =>
+                typeof child === 'string' ? <TextWithCitations key={i} text={child} /> : child
+              )
+            : typeof children === 'string'
+              ? <TextWithCitations text={children} />
+              : children}
+        </p>
+      ),
+      li: ({ children }: { children: React.ReactNode }) => (
+        <li>
+          {Array.isArray(children)
+            ? children.map((child, i) =>
+                typeof child === 'string' ? <TextWithCitations key={i} text={child} /> : child
+              )
+            : typeof children === 'string'
+              ? <TextWithCitations text={children} />
+              : children}
+        </li>
+      ),
+      code: ({ children, className }: { children: React.ReactNode; className?: string }) => {
+        // Inline code vs code blocks
+        if (className) {
+          return <code className={className}>{children}</code>;
+        }
+        return (
+          <code className="bg-muted px-1 py-0.5 rounded text-sm">
+            {typeof children === 'string' ? <TextWithCitations text={children} /> : children}
+          </code>
+        );
+      },
+    }),
+    []
+  );
+
+  return (
+    <div className="prose prose-invert prose-sm max-w-none">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {content}
+      </ReactMarkdown>
     </div>
   );
 }

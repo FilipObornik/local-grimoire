@@ -38,6 +38,8 @@ export interface ClaudeMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  toolCalls?: ToolCall[];
+  thinking?: string;
 }
 
 export interface ClaudeResponse {
@@ -49,6 +51,40 @@ export interface ClaudeResponse {
     input: Record<string, unknown>;
   };
 }
+
+// Stream-JSON format types for Claude CLI output
+export interface ToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  status: 'running' | 'completed' | 'error';
+  result?: string;
+}
+
+export interface ContentBlock {
+  type: 'text' | 'tool_use' | 'tool_result' | 'thinking';
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+  tool_use_id?: string;
+  content?: string | Array<{ type: string; text?: string }>;
+  thinking?: string;
+}
+
+export interface AssistantMessage {
+  id: string;
+  type: 'message';
+  role: 'assistant';
+  content: ContentBlock[];
+  stop_reason: string | null;
+}
+
+export type StreamMessage =
+  | { type: 'system'; subtype: 'init'; session_id: string; tools: string[]; model: string }
+  | { type: 'assistant'; message: AssistantMessage; session_id: string }
+  | { type: 'user'; message: { role: 'user'; content: ContentBlock[] }; session_id: string }
+  | { type: 'result'; subtype: 'success' | 'error'; result?: string; is_error?: boolean; duration_ms?: number; total_cost_usd?: number; session_id: string }
 
 // Settings types
 export interface Settings {

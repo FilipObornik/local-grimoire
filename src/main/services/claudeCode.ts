@@ -1,5 +1,6 @@
 import { IpcMain, BrowserWindow } from 'electron';
 import { spawn, ChildProcess, execSync } from 'child_process';
+import type { StreamMessage } from '../../shared/types';
 
 // IPC channel names - inlined to avoid import issues
 const IPC_CHANNELS = {
@@ -8,6 +9,15 @@ const IPC_CHANNELS = {
   CLAUDE_CANCEL: 'claude:cancel',
   CLAUDE_CHECK: 'claude:check',
 } as const;
+
+function parseStreamLine(line: string): StreamMessage | null {
+  if (!line.trim()) return null;
+  try {
+    return JSON.parse(line) as StreamMessage;
+  } catch {
+    return null;
+  }
+}
 
 let currentProcess: ChildProcess | null = null;
 
@@ -69,9 +79,10 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
       return new Promise((resolve) => {
         let output = '';
         let errorOutput = '';
+        let lineBuffer = '';
 
-        // Use --print flag for non-interactive output with text format
-        currentProcess = spawn(claudePath, ['-p', prompt, '--output-format', 'text'], {
+        // Use --print flag for non-interactive output with stream-json format (requires --verbose)
+        currentProcess = spawn(claudePath, ['-p', prompt, '--output-format', 'stream-json', '--verbose'], {
           cwd: workingDir,
           env: {
             ...process.env,
@@ -86,12 +97,22 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
         currentProcess.stdout?.on('data', (data: Buffer) => {
           const chunk = data.toString();
           output += chunk;
+          lineBuffer += chunk;
 
-          // Send streaming updates
-          const windows = BrowserWindow.getAllWindows();
-          windows.forEach((win) => {
-            win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, chunk);
-          });
+          // Process complete lines (JSONL format)
+          const lines = lineBuffer.split('\n');
+          lineBuffer = lines.pop() || ''; // Keep incomplete line in buffer
+
+          for (const line of lines) {
+            const parsed = parseStreamLine(line);
+            if (parsed) {
+              // Send structured streaming updates
+              const windows = BrowserWindow.getAllWindows();
+              windows.forEach((win) => {
+                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, parsed);
+              });
+            }
+          }
         });
 
         currentProcess.stderr?.on('data', (data: Buffer) => {
@@ -99,6 +120,17 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
         });
 
         currentProcess.on('close', (code) => {
+          // Process any remaining data in buffer
+          if (lineBuffer.trim()) {
+            const parsed = parseStreamLine(lineBuffer);
+            if (parsed) {
+              const windows = BrowserWindow.getAllWindows();
+              windows.forEach((win) => {
+                win.webContents.send(IPC_CHANNELS.CLAUDE_STREAM, parsed);
+              });
+            }
+          }
+
           currentProcess = null;
           if (code === 0) {
             resolve({ success: true, output });

@@ -1,9 +1,12 @@
 import { create } from 'zustand';
+import type { StreamMessage, ToolCall } from '../../shared/types';
 
 interface ClaudeMessage {
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'tool';
   content: string;
   timestamp: number;
+  toolCall?: ToolCall;
+  thinking?: string;
 }
 
 interface ClaudeState {
@@ -12,11 +15,20 @@ interface ClaudeState {
   isInstalled: boolean | null;
   error: string | null;
 
+  // Streaming state
+  currentThinking: string;
+  currentToolCalls: ToolCall[];
+
   addMessage: (message: ClaudeMessage) => void;
   clearMessages: () => void;
   setIsLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   setIsInstalled: (installed: boolean) => void;
+
+  // Streaming actions
+  handleStreamMessage: (message: StreamMessage) => void;
+  resetStreamingState: () => void;
+  updateToolCallStatus: (id: string, status: 'completed' | 'error', result?: string) => void;
 
   checkInstalled: () => Promise<void>;
   sendPrompt: (prompt: string, workingDir: string) => Promise<void>;
@@ -28,6 +40,10 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   isLoading: false,
   isInstalled: null,
   error: null,
+
+  // Streaming state
+  currentThinking: '',
+  currentToolCalls: [],
 
   addMessage: (message) =>
     set((state) => ({
@@ -42,6 +58,116 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
 
   setIsInstalled: (installed) => set({ isInstalled: installed }),
 
+  resetStreamingState: () =>
+    set({
+      currentThinking: '',
+      currentToolCalls: [],
+    }),
+
+  updateToolCallStatus: (id, status, result) =>
+    set((state) => ({
+      currentToolCalls: state.currentToolCalls.map((tc) =>
+        tc.id === id ? { ...tc, status, result } : tc
+      ),
+    })),
+
+  handleStreamMessage: (message: StreamMessage) => {
+    const state = get();
+
+    switch (message.type) {
+      case 'system':
+        // System init message - ignore
+        break;
+
+      case 'assistant':
+        // Assistant message with content blocks - add each as separate entry
+        if (message.message?.content) {
+          for (const block of message.message.content) {
+            if (block.type === 'text' && block.text) {
+              // Add text as a separate message immediately
+              get().addMessage({
+                role: 'assistant',
+                content: block.text,
+                timestamp: Date.now(),
+              });
+            } else if (block.type === 'thinking' && block.thinking) {
+              set({ currentThinking: state.currentThinking + block.thinking });
+            } else if (block.type === 'tool_use' && block.name && block.id) {
+              // Add tool call as a message and to current list for tracking
+              const newToolCall: ToolCall = {
+                id: block.id,
+                name: block.name,
+                input: block.input || {},
+                status: 'running',
+              };
+              get().addMessage({
+                role: 'tool',
+                content: '',
+                timestamp: Date.now(),
+                toolCall: newToolCall,
+              });
+              set({ currentToolCalls: [...get().currentToolCalls, newToolCall] });
+            }
+          }
+        }
+        break;
+
+      case 'user':
+        // User message (tool results are sent as user messages)
+        if (message.message?.content) {
+          for (const block of message.message.content) {
+            if (block.type === 'tool_result' && block.tool_use_id) {
+              const resultText = typeof block.content === 'string'
+                ? block.content
+                : Array.isArray(block.content)
+                  ? block.content.map(c => c.text || '').join('\n')
+                  : '';
+
+              // Update tool call in currentToolCalls
+              set({
+                currentToolCalls: get().currentToolCalls.map((tc) =>
+                  tc.id === block.tool_use_id
+                    ? { ...tc, status: 'completed', result: resultText.substring(0, 500) }
+                    : tc
+                ),
+              });
+
+              // Update tool call in messages history
+              set({
+                messages: get().messages.map((msg) =>
+                  msg.toolCall?.id === block.tool_use_id
+                    ? {
+                        ...msg,
+                        toolCall: {
+                          ...msg.toolCall,
+                          status: 'completed' as const,
+                          result: resultText.substring(0, 500),
+                        },
+                      }
+                    : msg
+                ),
+              });
+            }
+          }
+        }
+        break;
+
+      case 'result':
+        // Final result - complete the response
+        if (message.subtype === 'success') {
+          get().resetStreamingState();
+          set({ isLoading: false });
+        } else if (message.subtype === 'error') {
+          set({
+            error: message.result || 'Unknown error occurred',
+            isLoading: false
+          });
+          get().resetStreamingState();
+        }
+        break;
+    }
+  },
+
   checkInstalled: async () => {
     try {
       const result = await window.electronAPI.checkClaudeInstalled();
@@ -52,7 +178,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   },
 
   sendPrompt: async (prompt: string, workingDir: string) => {
-    const { addMessage } = get();
+    const { addMessage, resetStreamingState, handleStreamMessage } = get();
 
     // Add user message
     addMessage({
@@ -62,30 +188,38 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     });
 
     set({ isLoading: true, error: null });
+    resetStreamingState();
+
+    // Set up stream listener
+    const unsubscribe = window.electronAPI.onClaudeStream((data: unknown) => {
+      handleStreamMessage(data as StreamMessage);
+    });
 
     try {
       const result = await window.electronAPI.executeClaudeCommand(prompt, workingDir);
 
-      if (result.success) {
-        // Use text output directly
-        addMessage({
-          role: 'assistant',
-          content: result.output.trim(),
-          timestamp: Date.now(),
-        });
-      } else {
+      if (!result.success) {
         set({ error: result.error || 'Unknown error occurred' });
       }
     } catch (error) {
       set({ error: (error as Error).message });
     } finally {
-      set({ isLoading: false });
+      unsubscribe();
+      // isLoading will be set to false when result message is received
+      // But set it here as fallback in case no result message comes
+      setTimeout(() => {
+        const state = get();
+        if (state.isLoading) {
+          set({ isLoading: false });
+        }
+      }, 1000);
     }
   },
 
   cancelRequest: async () => {
     try {
       await window.electronAPI.cancelClaudeCommand();
+      get().resetStreamingState();
       set({ isLoading: false });
     } catch (error) {
       console.error('Error canceling request:', error);

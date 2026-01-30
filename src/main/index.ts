@@ -29,8 +29,10 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, '../../renderer/index.html'));
   }
 
-  // Always open dev tools for debugging
-  mainWindow.webContents.openDevTools();
+  // Open dev tools only in dev mode
+  if (isDev) {
+    // mainWindow.webContents.openDevTools();
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
