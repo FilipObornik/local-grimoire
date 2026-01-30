@@ -1,0 +1,88 @@
+// Type declarations for window.electronAPI exposed from preload.ts
+
+interface FileNode {
+  id: string;
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  children?: FileNode[];
+}
+
+interface FileContent {
+  path: string;
+  content: string;
+  lastModified: number;
+}
+
+interface Settings {
+  theme: 'dark' | 'light';
+  fontSize: number;
+  autoSave: boolean;
+  autoSaveDelay: number;
+  showHiddenFiles: boolean;
+  claudePath?: string;
+  lastOpenedFolder?: string;
+  lastWorkspaceId?: string;
+}
+
+interface WorkspaceFolder {
+  id: string;
+  name: string;
+  originalPath: string;
+  addedAt: number;
+}
+
+interface WorkspaceMetadata {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastOpenedAt: number;
+  folders: WorkspaceFolder[];
+  version: 1;
+}
+
+interface Workspace extends WorkspaceMetadata {
+  path: string;
+  foldersPath: string;
+}
+
+interface WorkspaceSummary {
+  id: string;
+  name: string;
+  path: string;
+  folderCount: number;
+  lastOpenedAt: number;
+}
+
+declare global {
+  interface Window {
+    electronAPI: {
+      openFolderDialog: (skipClaudeMd?: boolean) => Promise<string | null>;
+      readDirectory: (dirPath: string) => Promise<FileNode[]>;
+      readFile: (filePath: string) => Promise<FileContent>;
+      writeFile: (filePath: string, content: string) => Promise<void>;
+      watchDirectory: (dirPath: string) => Promise<void>;
+      unwatchDirectory: (dirPath: string) => Promise<void>;
+      findFile: (rootPath: string, fileName: string) => Promise<string | null>;
+      onFileChanged: (callback: (event: string, filePath: string) => void) => () => void;
+      executeClaudeCommand: (
+        prompt: string,
+        workingDir: string
+      ) => Promise<{ success: boolean; output: string; error?: string }>;
+      onClaudeStream: (callback: (data: unknown) => void) => () => void;
+      cancelClaudeCommand: () => Promise<void>;
+      checkClaudeInstalled: () => Promise<{ installed: boolean; path?: string; error?: string }>;
+      getSettings: () => Promise<Settings>;
+      setSettings: (settings: Partial<Settings>) => Promise<void>;
+      listWorkspaces: () => Promise<WorkspaceSummary[]>;
+      createWorkspace: (name: string) => Promise<Workspace>;
+      openWorkspace: (id: string) => Promise<Workspace | null>;
+      deleteWorkspace: (id: string) => Promise<boolean>;
+      addFolderToWorkspace: (workspaceId: string, folderPath: string) => Promise<WorkspaceFolder | null>;
+      removeFolderFromWorkspace: (workspaceId: string, folderId: string) => Promise<boolean>;
+      getDefaultClaudeMd: () => Promise<string>;
+    };
+  }
+}
+
+export {};

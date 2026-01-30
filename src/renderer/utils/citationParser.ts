@@ -56,7 +56,11 @@ export function parseCitations(text: string): ParsedCitation[] {
   return citations.sort((a, b) => a.startIndex - b.startIndex);
 }
 
-export function resolveFilePath(citation: string, projectRoot: string): string {
+export function resolveFilePath(
+  citation: string,
+  projectRoot: string,
+  isWorkspaceMode = false
+): string {
   // Handle relative paths
   if (citation.startsWith('./') || citation.startsWith('../')) {
     return `${projectRoot}/${citation}`;
@@ -65,6 +69,12 @@ export function resolveFilePath(citation: string, projectRoot: string): string {
   // Handle absolute paths
   if (citation.startsWith('/')) {
     return citation;
+  }
+
+  // In workspace mode, citations are like [project-a/src/file.ts:42]
+  // projectRoot is the foldersPath, so we just append the citation path
+  if (isWorkspaceMode) {
+    return `${projectRoot}/${citation}`;
   }
 
   // Assume relative to project root

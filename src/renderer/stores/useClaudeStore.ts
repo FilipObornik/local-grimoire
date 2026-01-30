@@ -19,6 +19,11 @@ interface ClaudeState {
   currentThinking: string;
   currentToolCalls: ToolCall[];
 
+  // Workspace sync methods
+  getMessages: () => ClaudeMessage[];
+  getIsLoading: () => boolean;
+  setMessagesFromWorkspace: (messages: ClaudeMessage[], isLoading: boolean) => void;
+
   addMessage: (message: ClaudeMessage) => void;
   clearMessages: () => void;
   setIsLoading: (loading: boolean) => void;
@@ -44,6 +49,13 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   // Streaming state
   currentThinking: '',
   currentToolCalls: [],
+
+  // Workspace sync methods
+  getMessages: () => get().messages,
+  getIsLoading: () => get().isLoading,
+  setMessagesFromWorkspace: (messages, isLoading) => {
+    set({ messages, isLoading, currentThinking: '', currentToolCalls: [] });
+  },
 
   addMessage: (message) =>
     set((state) => ({

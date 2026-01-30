@@ -74,7 +74,10 @@ export default function ClaudePanel() {
     checkInstalled,
     currentThinking,
   } = useClaudeStore();
-  const { rootPath } = useProjectStore();
+  const { getEffectiveRootPath } = useProjectStore();
+
+  // Get effective root path (from workspace or regular folder)
+  const rootPath = getEffectiveRootPath();
 
   const hasStreamingContent = !!currentThinking || messages.length > 0;
 

@@ -118,14 +118,29 @@ function buildFileTree(dirPath: string, showHidden = false): FileNode[] {
       if (['node_modules', 'dist', 'build', '.git'].includes(entry.name)) continue;
 
       const fullPath = path.join(dirPath, entry.name);
+
+      // Handle symlinks - follow them to determine if directory
+      let isDirectory = entry.isDirectory();
+      if (entry.isSymbolicLink()) {
+        try {
+          const realPath = fs.realpathSync(fullPath);
+          const realStats = fs.statSync(realPath);
+          isDirectory = realStats.isDirectory();
+        } catch (symlinkError) {
+          // Broken symlink - skip it
+          console.warn('Broken symlink:', fullPath, symlinkError);
+          continue;
+        }
+      }
+
       const node: FileNode = {
         id: fullPath,
         name: entry.name,
         path: fullPath,
-        isDirectory: entry.isDirectory(),
+        isDirectory,
       };
 
-      if (entry.isDirectory()) {
+      if (isDirectory) {
         node.children = buildFileTree(fullPath, showHidden);
       }
 
@@ -175,7 +190,8 @@ function findFileByName(dirPath: string, fileName: string): string | null {
 
 export function setupFileSystemHandlers(ipcMain: IpcMain, dialog: Dialog) {
   // Open folder dialog
-  ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER_DIALOG, async () => {
+  // skipClaudeMd parameter is used when adding folders to a workspace (workspace has its own CLAUDE.md)
+  ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER_DIALOG, async (_event, skipClaudeMd?: boolean) => {
     const result = await dialog.showOpenDialog({
       properties: ['openDirectory'],
       title: 'Open Project Folder',
@@ -187,14 +203,17 @@ export function setupFileSystemHandlers(ipcMain: IpcMain, dialog: Dialog) {
 
     const newProjectPath = result.filePaths[0];
 
-    // Clean up CLAUDE.md from previous project if any
-    if (currentProjectPath && currentProjectPath !== newProjectPath) {
-      deleteClaudeMd(currentProjectPath);
-    }
+    // Skip CLAUDE.md creation when adding to workspace
+    if (!skipClaudeMd) {
+      // Clean up CLAUDE.md from previous project if any
+      if (currentProjectPath && currentProjectPath !== newProjectPath) {
+        deleteClaudeMd(currentProjectPath);
+      }
 
-    // Create CLAUDE.md in the new project
-    currentProjectPath = newProjectPath;
-    createClaudeMd(newProjectPath);
+      // Create CLAUDE.md in the new project
+      currentProjectPath = newProjectPath;
+      createClaudeMd(newProjectPath);
+    }
 
     return newProjectPath;
   });

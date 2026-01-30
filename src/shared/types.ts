@@ -86,6 +86,36 @@ export type StreamMessage =
   | { type: 'user'; message: { role: 'user'; content: ContentBlock[] }; session_id: string }
   | { type: 'result'; subtype: 'success' | 'error'; result?: string; is_error?: boolean; duration_ms?: number; total_cost_usd?: number; session_id: string }
 
+// Workspace types
+export interface WorkspaceFolder {
+  id: string;
+  name: string;           // Název symlinku (originální jméno + suffix při konfliktu)
+  originalPath: string;   // Skutečná cesta na disku
+  addedAt: number;
+}
+
+export interface WorkspaceMetadata {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastOpenedAt: number;
+  folders: WorkspaceFolder[];
+  version: 1;
+}
+
+export interface Workspace extends WorkspaceMetadata {
+  path: string;           // Cesta k workspace složce
+  foldersPath: string;    // Cesta k folders/ (cwd pro Claude)
+}
+
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  path: string;
+  folderCount: number;
+  lastOpenedAt: number;
+}
+
 // Settings types
 export interface Settings {
   theme: 'dark' | 'light';
@@ -95,6 +125,7 @@ export interface Settings {
   showHiddenFiles: boolean;
   claudePath?: string;
   lastOpenedFolder?: string;
+  lastWorkspaceId?: string;
 }
 
 // IPC channel names
@@ -117,6 +148,14 @@ export const IPC_CHANNELS = {
   // Settings
   GET_SETTINGS: 'settings:get',
   SET_SETTINGS: 'settings:set',
+
+  // Workspace
+  WORKSPACE_LIST: 'workspace:list',
+  WORKSPACE_CREATE: 'workspace:create',
+  WORKSPACE_OPEN: 'workspace:open',
+  WORKSPACE_DELETE: 'workspace:delete',
+  WORKSPACE_ADD_FOLDER: 'workspace:add-folder',
+  WORKSPACE_REMOVE_FOLDER: 'workspace:remove-folder',
 
   // Window
   MINIMIZE: 'window:minimize',

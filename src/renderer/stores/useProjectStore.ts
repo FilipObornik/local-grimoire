@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { FileNode } from '../../shared/types';
+import { useWorkspaceStore } from './useWorkspaceStore';
 
 interface ProjectState {
+  // Non-workspace mode state
   rootPath: string | null;
   fileTree: FileNode[];
   selectedFile: string | null;
@@ -16,6 +18,11 @@ interface ProjectState {
   openFolderPath: (path: string) => Promise<void>;
   refreshFileTree: () => Promise<void>;
   restoreLastFolder: () => Promise<void>;
+
+  // Computed getters that respect workspace mode
+  getEffectiveRootPath: () => string | null;
+  getEffectiveFileTree: () => FileNode[];
+  getEffectiveSelectedFile: () => string | null;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -26,7 +33,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setRootPath: (path) => set({ rootPath: path }),
   setFileTree: (tree) => set({ fileTree: tree }),
-  setSelectedFile: (path) => set({ selectedFile: path }),
+  setSelectedFile: (path) => {
+    const workspaceStore = useWorkspaceStore.getState();
+    if (workspaceStore.isWorkspaceMode) {
+      workspaceStore.setSelectedFile(path);
+    } else {
+      set({ selectedFile: path });
+    }
+  },
   setIsLoading: (loading) => set({ isLoading: loading }),
 
   openFolder: async () => {
@@ -69,6 +83,13 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   refreshFileTree: async () => {
+    const workspaceStore = useWorkspaceStore.getState();
+
+    if (workspaceStore.isWorkspaceMode) {
+      await workspaceStore.refreshFileTree();
+      return;
+    }
+
     const { rootPath } = get();
     if (!rootPath) return;
 
@@ -82,13 +103,38 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   restoreLastFolder: async () => {
     try {
-      const settings = await window.electronAPI.getSettings();
-      if (settings.lastOpenedFolder) {
-        const { openFolderPath } = get();
-        await openFolderPath(settings.lastOpenedFolder);
-      }
+      // Always restore workspace (creates default if none exists)
+      const workspaceStore = useWorkspaceStore.getState();
+      await workspaceStore.restoreLastWorkspace();
     } catch (error) {
-      console.error('Error restoring last folder:', error);
+      console.error('Error restoring workspace:', error);
     }
+  },
+
+  // Computed getters
+  getEffectiveRootPath: () => {
+    const workspaceStore = useWorkspaceStore.getState();
+    if (workspaceStore.isWorkspaceMode && workspaceStore.currentWorkspace) {
+      return workspaceStore.currentWorkspace.foldersPath;
+    }
+    return get().rootPath;
+  },
+
+  getEffectiveFileTree: () => {
+    const workspaceStore = useWorkspaceStore.getState();
+    if (workspaceStore.isWorkspaceMode) {
+      const state = workspaceStore.getCurrentState();
+      return state?.fileTree || [];
+    }
+    return get().fileTree;
+  },
+
+  getEffectiveSelectedFile: () => {
+    const workspaceStore = useWorkspaceStore.getState();
+    if (workspaceStore.isWorkspaceMode) {
+      const state = workspaceStore.getCurrentState();
+      return state?.selectedFile || null;
+    }
+    return get().selectedFile;
   },
 }));

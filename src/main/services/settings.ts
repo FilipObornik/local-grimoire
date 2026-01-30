@@ -17,6 +17,7 @@ interface Settings {
   showHiddenFiles: boolean;
   claudePath?: string;
   lastOpenedFolder?: string;
+  lastWorkspaceId?: string;
 }
 
 const defaultSettings: Settings = {

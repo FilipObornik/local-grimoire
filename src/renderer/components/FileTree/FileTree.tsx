@@ -72,7 +72,10 @@ function Node({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
 }
 
 export default function FileTree() {
-  const { fileTree, selectedFile } = useProjectStore();
+  const { getEffectiveFileTree, getEffectiveSelectedFile } = useProjectStore();
+
+  const fileTree = getEffectiveFileTree();
+  const selectedFile = getEffectiveSelectedFile();
 
   if (fileTree.length === 0) {
     return (

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { parseCitations, resolveFilePath, formatCitationDisplay } from '../../utils/citationParser';
 import { useProjectStore } from '../../stores/useProjectStore';
 import { useEditorStore } from '../../stores/useEditorStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { ParsedCitation } from '../../utils/citationParser';
 
 interface CitationRendererProps {
@@ -11,13 +12,15 @@ interface CitationRendererProps {
 }
 
 function CitationLink({ citation }: { citation: ParsedCitation }) {
-  const { rootPath } = useProjectStore();
+  const { getEffectiveRootPath } = useProjectStore();
+  const { isWorkspaceMode } = useWorkspaceStore();
   const { openFile, highlightLine } = useEditorStore();
 
   const handleClick = async () => {
+    const rootPath = getEffectiveRootPath();
     if (!rootPath) return;
 
-    let fullPath = resolveFilePath(citation.filePath, rootPath);
+    let fullPath = resolveFilePath(citation.filePath, rootPath, isWorkspaceMode);
 
     try {
       await openFile(fullPath);

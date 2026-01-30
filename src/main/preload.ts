@@ -16,6 +16,13 @@ const IPC_CHANNELS = {
   CLAUDE_CHECK: 'claude:check',
   GET_SETTINGS: 'settings:get',
   SET_SETTINGS: 'settings:set',
+  WORKSPACE_LIST: 'workspace:list',
+  WORKSPACE_CREATE: 'workspace:create',
+  WORKSPACE_OPEN: 'workspace:open',
+  WORKSPACE_DELETE: 'workspace:delete',
+  WORKSPACE_ADD_FOLDER: 'workspace:add-folder',
+  WORKSPACE_REMOVE_FOLDER: 'workspace:remove-folder',
+  WORKSPACE_GET_DEFAULT_CLAUDE_MD: 'workspace:get-default-claude-md',
 } as const;
 
 // Type definitions for the renderer
@@ -41,13 +48,43 @@ interface Settings {
   showHiddenFiles: boolean;
   claudePath?: string;
   lastOpenedFolder?: string;
+  lastWorkspaceId?: string;
+}
+
+interface WorkspaceFolder {
+  id: string;
+  name: string;
+  originalPath: string;
+  addedAt: number;
+}
+
+interface WorkspaceMetadata {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastOpenedAt: number;
+  folders: WorkspaceFolder[];
+  version: 1;
+}
+
+interface Workspace extends WorkspaceMetadata {
+  path: string;
+  foldersPath: string;
+}
+
+interface WorkspaceSummary {
+  id: string;
+  name: string;
+  path: string;
+  folderCount: number;
+  lastOpenedAt: number;
 }
 
 // Expose protected methods to the renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
   // File system
-  openFolderDialog: (): Promise<string | null> =>
-    ipcRenderer.invoke(IPC_CHANNELS.OPEN_FOLDER_DIALOG),
+  openFolderDialog: (skipClaudeMd?: boolean): Promise<string | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.OPEN_FOLDER_DIALOG, skipClaudeMd),
 
   readDirectory: (dirPath: string): Promise<FileNode[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.READ_DIRECTORY, dirPath),
@@ -98,13 +135,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   setSettings: (settings: Partial<Settings>): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_SETTINGS, settings),
+
+  // Workspace
+  listWorkspaces: (): Promise<WorkspaceSummary[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_LIST),
+
+  createWorkspace: (name: string): Promise<Workspace> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_CREATE, name),
+
+  openWorkspace: (id: string): Promise<Workspace | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_OPEN, id),
+
+  deleteWorkspace: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DELETE, id),
+
+  addFolderToWorkspace: (workspaceId: string, folderPath: string): Promise<WorkspaceFolder | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_ADD_FOLDER, workspaceId, folderPath),
+
+  removeFolderFromWorkspace: (workspaceId: string, folderId: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_REMOVE_FOLDER, workspaceId, folderId),
+
+  getDefaultClaudeMd: (): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_DEFAULT_CLAUDE_MD),
 });
 
 // Type declaration for the renderer
 declare global {
   interface Window {
     electronAPI: {
-      openFolderDialog: () => Promise<string | null>;
+      openFolderDialog: (skipClaudeMd?: boolean) => Promise<string | null>;
       readDirectory: (dirPath: string) => Promise<FileNode[]>;
       readFile: (filePath: string) => Promise<FileContent>;
       writeFile: (filePath: string, content: string) => Promise<void>;
@@ -121,6 +180,13 @@ declare global {
       checkClaudeInstalled: () => Promise<{ installed: boolean; path?: string; error?: string }>;
       getSettings: () => Promise<Settings>;
       setSettings: (settings: Partial<Settings>) => Promise<void>;
+      listWorkspaces: () => Promise<WorkspaceSummary[]>;
+      createWorkspace: (name: string) => Promise<Workspace>;
+      openWorkspace: (id: string) => Promise<Workspace | null>;
+      deleteWorkspace: (id: string) => Promise<boolean>;
+      addFolderToWorkspace: (workspaceId: string, folderPath: string) => Promise<WorkspaceFolder | null>;
+      removeFolderFromWorkspace: (workspaceId: string, folderId: string) => Promise<boolean>;
+      getDefaultClaudeMd: () => Promise<string>;
     };
   }
 }

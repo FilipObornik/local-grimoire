@@ -3,6 +3,7 @@ import path from 'path';
 import { setupFileSystemHandlers, cleanupClaudeMd } from './services/fileSystem';
 import { setupClaudeHandlers } from './services/claudeCode';
 import { setupSettingsHandlers } from './services/settings';
+import { setupWorkspaceHandlers } from './services/workspace';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -46,6 +47,7 @@ app.whenReady().then(() => {
   setupFileSystemHandlers(ipcMain, dialog);
   setupClaudeHandlers(ipcMain);
   setupSettingsHandlers(ipcMain);
+  setupWorkspaceHandlers(ipcMain);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

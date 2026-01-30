@@ -6,6 +6,11 @@ interface EditorState {
   activeTabId: string | null;
   highlightedLine: { path: string; line: number } | null;
 
+  // Workspace sync methods
+  getTabs: () => EditorTab[];
+  getActiveTabId: () => string | null;
+  setTabsFromWorkspace: (tabs: EditorTab[], activeTabId: string | null) => void;
+
   openFile: (path: string) => Promise<void>;
   closeTab: (tabId: string) => void;
   closeAllTabs: () => Promise<void>;
@@ -22,6 +27,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   tabs: [],
   activeTabId: null,
   highlightedLine: null,
+
+  // Methods for workspace sync
+  getTabs: () => get().tabs,
+  getActiveTabId: () => get().activeTabId,
+  setTabsFromWorkspace: (tabs: EditorTab[], activeTabId: string | null) => {
+    set({ tabs, activeTabId });
+  },
 
   openFile: async (path: string) => {
     const { tabs } = get();

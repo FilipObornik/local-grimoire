@@ -1,18 +1,24 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useProjectStore } from './stores/useProjectStore';
 import { useClaudeStore } from './stores/useClaudeStore';
 import { useLayoutStore } from './stores/useLayoutStore';
+import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import FileTree from './components/FileTree/FileTree';
 import Editor from './components/Editor/Editor';
 import ClaudePanel from './components/ClaudePanel/ClaudePanel';
 import TabBar from './components/TabBar/TabBar';
 import ResizeHandle from './components/ResizeHandle/ResizeHandle';
+import { CreateWorkspaceModal, WorkspaceHeader, WorkspaceSettings } from './components/Workspace';
 
 function App() {
-  const { rootPath, openFolder, refreshFileTree, restoreLastFolder } = useProjectStore();
+  const [showCreateWorkspace, setShowCreateWorkspace] = useState(false);
+  const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
+
+  const { refreshFileTree, restoreLastFolder } = useProjectStore();
   const { checkInstalled } = useClaudeStore();
   const { fileTreeWidth, claudePanelWidth, adjustFileTreeWidth, adjustClaudePanelWidth, loadSavedLayout } =
     useLayoutStore();
+  const { addFolder } = useWorkspaceStore();
 
   useEffect(() => {
     // Check if Claude is installed on mount
@@ -21,7 +27,7 @@ function App() {
     // Load saved layout
     loadSavedLayout();
 
-    // Restore last opened folder
+    // Restore last workspace (creates default if none exists)
     restoreLastFolder();
 
     // Set up file watcher listener
@@ -34,12 +40,24 @@ function App() {
     return () => unsubscribe();
   }, [checkInstalled, refreshFileTree, restoreLastFolder, loadSavedLayout]);
 
+  const handleAddFolder = async () => {
+    try {
+      // Skip CLAUDE.md creation - workspace has its own CLAUDE.md
+      const folderPath = await window.electronAPI.openFolderDialog(true);
+      if (folderPath) {
+        await addFolder(folderPath);
+      }
+    } catch (error) {
+      console.error('Error adding folder:', error);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Titlebar */}
-      <div className="titlebar-drag h-8 flex items-center px-20 bg-muted border-b border-border">
+      <div className="titlebar-drag h-8 flex items-center justify-center px-4 bg-muted border-b border-border">
         <span className="text-sm text-muted-foreground">
-          {rootPath ? rootPath.split('/').pop() : 'Claude Citator'}
+          Claude Citator
         </span>
       </div>
 
@@ -50,14 +68,13 @@ function App() {
           className="flex-shrink-0 border-r border-border flex flex-col bg-muted/50"
           style={{ width: fileTreeWidth }}
         >
-          <div className="p-2 border-b border-border">
-            <button
-              onClick={openFolder}
-              className="w-full px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded hover:opacity-90 transition-opacity titlebar-no-drag"
-            >
-              Open Folder
-            </button>
-          </div>
+          {/* Workspace header with dropdown */}
+          <WorkspaceHeader
+            onCreateNew={() => setShowCreateWorkspace(true)}
+            onOpenSettings={() => setShowWorkspaceSettings(true)}
+            onAddFolder={handleAddFolder}
+          />
+
           <div className="flex-1 overflow-auto">
             <FileTree />
           </div>
@@ -85,6 +102,16 @@ function App() {
           <ClaudePanel />
         </div>
       </div>
+
+      {/* Modals */}
+      <CreateWorkspaceModal
+        isOpen={showCreateWorkspace}
+        onClose={() => setShowCreateWorkspace(false)}
+      />
+      <WorkspaceSettings
+        isOpen={showWorkspaceSettings}
+        onClose={() => setShowWorkspaceSettings(false)}
+      />
     </div>
   );
 }
