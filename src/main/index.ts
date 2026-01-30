@@ -4,6 +4,7 @@ import { setupFileSystemHandlers, cleanupClaudeMd } from './services/fileSystem'
 import { setupClaudeHandlers } from './services/claudeCode';
 import { setupSettingsHandlers } from './services/settings';
 import { setupWorkspaceHandlers } from './services/workspace';
+import { setupConversationHandlers } from './services/conversationPersistence';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -48,6 +49,7 @@ app.whenReady().then(() => {
   setupClaudeHandlers(ipcMain);
   setupSettingsHandlers(ipcMain);
   setupWorkspaceHandlers(ipcMain);
+  setupConversationHandlers(ipcMain);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

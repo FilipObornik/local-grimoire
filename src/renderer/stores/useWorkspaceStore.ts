@@ -26,6 +26,7 @@ export interface WorkspaceSessionState {
   fileTree: FileNode[];
   isClaudeRunning: boolean;
   selectedFile: string | null;
+  sessionId: string | null;
 }
 
 const createEmptySessionState = (): WorkspaceSessionState => ({
@@ -35,6 +36,7 @@ const createEmptySessionState = (): WorkspaceSessionState => ({
   fileTree: [],
   isClaudeRunning: false,
   selectedFile: null,
+  sessionId: null,
 });
 
 interface WorkspaceState {
@@ -113,6 +115,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         currentState.activeTabId = editorStore.getActiveTabId();
         currentState.messages = claudeStore.getMessages();
         currentState.isClaudeRunning = claudeStore.getIsLoading();
+        currentState.sessionId = claudeStore.getSessionId();
 
         const saveStates = new Map(workspaceStates);
         saveStates.set(currentWorkspaceId, currentState);
@@ -145,7 +148,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const editorStore = useEditorStore.getState();
       const claudeStore = useClaudeStore.getState();
       editorStore.setTabsFromWorkspace([], null);
-      claudeStore.setMessagesFromWorkspace([], false);
+      claudeStore.setMessagesFromWorkspace([], false, null);
 
       // Save last workspace id
       await window.electronAPI.setSettings({ lastWorkspaceId: workspace.id });
@@ -186,10 +189,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         currentState.activeTabId = editorStore.getActiveTabId();
         currentState.messages = claudeStore.getMessages();
         currentState.isClaudeRunning = claudeStore.getIsLoading();
+        currentState.sessionId = claudeStore.getSessionId();
 
         const newStates = new Map(workspaceStates);
         newStates.set(currentWorkspaceId, currentState);
         set({ workspaceStates: newStates });
+
+        // Persist sessionId to disk
+        if (currentState.sessionId) {
+          window.electronAPI.saveSessionId(currentWorkspaceId, currentState.sessionId);
+        }
       }
 
       // Stop watching previous workspace
@@ -203,11 +212,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         throw new Error('Workspace not found');
       }
 
-      // Initialize state if not exists
+      // Always load conversation from disk on workspace switch (handles app refresh)
       const updatedStates = new Map(get().workspaceStates);
-      if (!updatedStates.has(id)) {
-        updatedStates.set(id, createEmptySessionState());
+      console.log('[Workspace] Loading conversation for workspace:', id, 'cwd:', workspace.foldersPath);
+      const conversationData = await window.electronAPI.loadConversation(id, workspace.foldersPath);
+      console.log('[Workspace] Loaded conversation:', conversationData);
+
+      const existingState = updatedStates.get(id);
+      const initialState = existingState || createEmptySessionState();
+
+      // Only load from disk if we don't have messages in memory (fresh start/refresh)
+      if (!existingState || existingState.messages.length === 0) {
+        initialState.messages = conversationData.messages;
+        initialState.sessionId = conversationData.sessionId;
       }
+      updatedStates.set(id, initialState);
 
       // Load file tree for workspace
       const fileTree = await window.electronAPI.readDirectory(workspace.foldersPath);
@@ -226,7 +245,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const editorStore = useEditorStore.getState();
       const claudeStore = useClaudeStore.getState();
       editorStore.setTabsFromWorkspace(newState.tabs, newState.activeTabId);
-      claudeStore.setMessagesFromWorkspace(newState.messages, newState.isClaudeRunning);
+      claudeStore.setMessagesFromWorkspace(newState.messages, newState.isClaudeRunning, newState.sessionId);
 
       // Save last workspace id
       await window.electronAPI.setSettings({ lastWorkspaceId: id });

@@ -66,7 +66,7 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
   // Execute Claude command
   ipcMain.handle(
     IPC_CHANNELS.CLAUDE_EXECUTE,
-    async (_event, prompt: string, workingDir: string) => {
+    async (_event, prompt: string, workingDir: string, sessionId?: string | null) => {
       const claudePath = findClaudePath();
       if (!claudePath) {
         return {
@@ -81,8 +81,14 @@ export function setupClaudeHandlers(ipcMain: IpcMain) {
         let errorOutput = '';
         let lineBuffer = '';
 
+        // Build arguments - use --resume if we have a session ID for conversation continuity
+        const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
+        if (sessionId) {
+          args.push('--resume', sessionId);
+        }
+
         // Use --print flag for non-interactive output with stream-json format (requires --verbose)
-        currentProcess = spawn(claudePath, ['-p', prompt, '--output-format', 'stream-json', '--verbose'], {
+        currentProcess = spawn(claudePath, args, {
           cwd: workingDir,
           env: {
             ...process.env,

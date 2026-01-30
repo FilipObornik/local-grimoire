@@ -23,6 +23,9 @@ const IPC_CHANNELS = {
   WORKSPACE_ADD_FOLDER: 'workspace:add-folder',
   WORKSPACE_REMOVE_FOLDER: 'workspace:remove-folder',
   WORKSPACE_GET_DEFAULT_CLAUDE_MD: 'workspace:get-default-claude-md',
+  CONVERSATION_LOAD: 'conversation:load',
+  CONVERSATION_SAVE_SESSION_ID: 'conversation:save-session-id',
+  CONVERSATION_GET_SESSION_ID: 'conversation:get-session-id',
 } as const;
 
 // Type definitions for the renderer
@@ -80,6 +83,20 @@ interface WorkspaceSummary {
   lastOpenedAt: number;
 }
 
+interface ClaudeMessage {
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  timestamp: number;
+  toolCall?: {
+    id: string;
+    name: string;
+    input: Record<string, unknown>;
+    status: 'running' | 'completed' | 'error';
+    result?: string;
+  };
+  thinking?: string;
+}
+
 // Expose protected methods to the renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
   // File system
@@ -115,9 +132,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Claude
   executeClaudeCommand: (
     prompt: string,
-    workingDir: string
+    workingDir: string,
+    sessionId?: string | null
   ): Promise<{ success: boolean; output: string; error?: string }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.CLAUDE_EXECUTE, prompt, workingDir),
+    ipcRenderer.invoke(IPC_CHANNELS.CLAUDE_EXECUTE, prompt, workingDir, sessionId),
 
   onClaudeStream: (callback: (data: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data);
@@ -157,6 +175,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   getDefaultClaudeMd: (): Promise<string> =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_DEFAULT_CLAUDE_MD),
+
+  // Conversation persistence
+  loadConversation: (workspaceId: string, workspaceCwd: string): Promise<{ messages: ClaudeMessage[]; sessionId: string | null }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONVERSATION_LOAD, workspaceId, workspaceCwd),
+
+  saveSessionId: (workspaceId: string, sessionId: string | null): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONVERSATION_SAVE_SESSION_ID, workspaceId, sessionId),
+
+  getSessionId: (workspaceId: string): Promise<string | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONVERSATION_GET_SESSION_ID, workspaceId),
 });
 
 // Type declaration for the renderer
@@ -173,7 +201,8 @@ declare global {
       onFileChanged: (callback: (event: string, filePath: string) => void) => () => void;
       executeClaudeCommand: (
         prompt: string,
-        workingDir: string
+        workingDir: string,
+        sessionId?: string | null
       ) => Promise<{ success: boolean; output: string; error?: string }>;
       onClaudeStream: (callback: (data: unknown) => void) => () => void;
       cancelClaudeCommand: () => Promise<void>;
@@ -187,6 +216,9 @@ declare global {
       addFolderToWorkspace: (workspaceId: string, folderPath: string) => Promise<WorkspaceFolder | null>;
       removeFolderFromWorkspace: (workspaceId: string, folderId: string) => Promise<boolean>;
       getDefaultClaudeMd: () => Promise<string>;
+      loadConversation: (workspaceId: string, workspaceCwd: string) => Promise<{ messages: ClaudeMessage[]; sessionId: string | null }>;
+      saveSessionId: (workspaceId: string, sessionId: string | null) => Promise<void>;
+      getSessionId: (workspaceId: string) => Promise<string | null>;
     };
   }
 }

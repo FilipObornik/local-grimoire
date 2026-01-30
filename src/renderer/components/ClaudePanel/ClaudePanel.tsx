@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useClaudeStore } from '../../stores/useClaudeStore';
 import { useProjectStore } from '../../stores/useProjectStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import MessageItem from './MessageItem';
 
 function LoadingDots() {
@@ -75,6 +76,7 @@ export default function ClaudePanel() {
     currentThinking,
   } = useClaudeStore();
   const { getEffectiveRootPath } = useProjectStore();
+  const { currentWorkspaceId } = useWorkspaceStore();
 
   // Get effective root path (from workspace or regular folder)
   const rootPath = getEffectiveRootPath();
@@ -93,7 +95,7 @@ export default function ClaudePanel() {
     e.preventDefault();
     if (!input.trim() || isLoading || !rootPath) return;
 
-    sendPrompt(input.trim(), rootPath);
+    sendPrompt(input.trim(), rootPath, currentWorkspaceId || undefined);
     setInput('');
   };
 

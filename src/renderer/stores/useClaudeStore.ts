@@ -14,6 +14,7 @@ interface ClaudeState {
   isLoading: boolean;
   isInstalled: boolean | null;
   error: string | null;
+  sessionId: string | null;
 
   // Streaming state
   currentThinking: string;
@@ -22,7 +23,8 @@ interface ClaudeState {
   // Workspace sync methods
   getMessages: () => ClaudeMessage[];
   getIsLoading: () => boolean;
-  setMessagesFromWorkspace: (messages: ClaudeMessage[], isLoading: boolean) => void;
+  getSessionId: () => string | null;
+  setMessagesFromWorkspace: (messages: ClaudeMessage[], isLoading: boolean, sessionId: string | null) => void;
 
   addMessage: (message: ClaudeMessage) => void;
   clearMessages: () => void;
@@ -36,7 +38,7 @@ interface ClaudeState {
   updateToolCallStatus: (id: string, status: 'completed' | 'error', result?: string) => void;
 
   checkInstalled: () => Promise<void>;
-  sendPrompt: (prompt: string, workingDir: string) => Promise<void>;
+  sendPrompt: (prompt: string, workingDir: string, workspaceId?: string) => Promise<void>;
   cancelRequest: () => Promise<void>;
 }
 
@@ -45,6 +47,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   isLoading: false,
   isInstalled: null,
   error: null,
+  sessionId: null,
 
   // Streaming state
   currentThinking: '',
@@ -53,8 +56,9 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   // Workspace sync methods
   getMessages: () => get().messages,
   getIsLoading: () => get().isLoading,
-  setMessagesFromWorkspace: (messages, isLoading) => {
-    set({ messages, isLoading, currentThinking: '', currentToolCalls: [] });
+  getSessionId: () => get().sessionId,
+  setMessagesFromWorkspace: (messages, isLoading, sessionId) => {
+    set({ messages, isLoading, sessionId, currentThinking: '', currentToolCalls: [] });
   },
 
   addMessage: (message) =>
@@ -62,7 +66,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
       messages: [...state.messages, message],
     })),
 
-  clearMessages: () => set({ messages: [] }),
+  clearMessages: () => set({ messages: [], sessionId: null }),
 
   setIsLoading: (loading) => set({ isLoading: loading }),
 
@@ -88,7 +92,17 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
 
     switch (message.type) {
       case 'system':
-        // System init message - ignore
+        // System init message - capture session_id for conversation continuity
+        if (message.subtype === 'init' && message.session_id) {
+          set({ sessionId: message.session_id });
+          // Persist sessionId to disk for the current workspace (lazy import to avoid circular dependency)
+          import('./useWorkspaceStore').then(({ useWorkspaceStore }) => {
+            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+            if (workspaceId) {
+              window.electronAPI.saveSessionId(workspaceId, message.session_id);
+            }
+          });
+        }
         break;
 
       case 'assistant':
@@ -189,8 +203,8 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     }
   },
 
-  sendPrompt: async (prompt: string, workingDir: string) => {
-    const { addMessage, resetStreamingState, handleStreamMessage } = get();
+  sendPrompt: async (prompt: string, workingDir: string, workspaceId?: string) => {
+    const { addMessage, resetStreamingState, handleStreamMessage, sessionId } = get();
 
     // Add user message
     addMessage({
@@ -204,11 +218,22 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
 
     // Set up stream listener
     const unsubscribe = window.electronAPI.onClaudeStream((data: unknown) => {
-      handleStreamMessage(data as StreamMessage);
+      const streamMsg = data as StreamMessage;
+      console.log('[Claude] Stream message:', streamMsg.type, streamMsg);
+      handleStreamMessage(streamMsg);
+
+      // Persist sessionId when we receive it from system init message
+      if (streamMsg.type === 'system' && 'subtype' in streamMsg && streamMsg.subtype === 'init' && 'session_id' in streamMsg && streamMsg.session_id && workspaceId) {
+        console.log('[Claude] Saving sessionId:', streamMsg.session_id, 'for workspace:', workspaceId);
+        window.electronAPI.saveSessionId(workspaceId, streamMsg.session_id)
+          .then(() => console.log('[Claude] SessionId saved successfully'))
+          .catch((err) => console.error('[Claude] Failed to save sessionId:', err));
+      }
     });
 
     try {
-      const result = await window.electronAPI.executeClaudeCommand(prompt, workingDir);
+      // Pass sessionId to continue conversation if we have one
+      const result = await window.electronAPI.executeClaudeCommand(prompt, workingDir, sessionId);
 
       if (!result.success) {
         set({ error: result.error || 'Unknown error occurred' });
