@@ -1,5 +1,5 @@
 {
-  "name": "claude-citator",
+  "name": "local-brain",
   "version": "1.0.0",
   "description": "Markdown editor with Claude Code AI integration and clickable citations",
   "main": "dist/main/main/index.js",
@@ -53,8 +53,8 @@
     "vite": "^5.2.10"
   },
   "build": {
-    "appId": "com.claude-citator.app",
-    "productName": "Claude Citator",
+    "appId": "com.local-brain.app",
+    "productName": "Local Brain",
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [

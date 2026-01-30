@@ -54,13 +54,6 @@ function App() {
 
   return (
     <div className="flex flex-col h-full bg-background">
-      {/* Titlebar */}
-      <div className="titlebar-drag h-8 flex items-center justify-center px-4 bg-muted border-b border-border">
-        <span className="text-sm text-muted-foreground">
-          Claude Citator
-        </span>
-      </div>
-
       {/* Main content */}
       <div className="flex flex-1 overflow-hidden">
         {/* File tree panel */}
