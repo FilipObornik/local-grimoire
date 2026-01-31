@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useWorkspaceStore, type OpenChatState } from '../../stores/useWorkspaceStore';
 import type { Chat } from '../../../shared/types';
 import ChatHistoryModal from './ChatHistoryModal';
 
 export default function ChatTabs() {
   const [showHistory, setShowHistory] = useState(false);
+  const tabsContainerRef = useRef<HTMLDivElement>(null);
 
   const {
     currentWorkspaceId,
@@ -23,6 +24,13 @@ export default function ChatTabs() {
   const openChatsList = Array.from(openChats.entries());
 
   console.log('[ChatTabs] render', { openChatsList: openChatsList.map(([id, c]) => ({ id, hasUnread: c.hasUnread })) });
+
+  const handleWheel = (e: React.WheelEvent) => {
+    if (tabsContainerRef.current && e.deltaY !== 0) {
+      e.preventDefault();
+      tabsContainerRef.current.scrollLeft += e.deltaY;
+    }
+  };
 
   const handleNewChat = async () => {
     await createNewChat();
@@ -54,7 +62,11 @@ export default function ChatTabs() {
     <>
       <div className="flex items-center bg-muted/50 border-b border-border">
         {/* Chat tabs - horizontally scrollable */}
-        <div className="flex-1 flex overflow-x-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
+        <div
+          ref={tabsContainerRef}
+          onWheel={handleWheel}
+          className="flex-1 flex overflow-x-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent"
+        >
           {openChatsList.map(([chatId, chat]) => (
             <div
               key={chatId}
