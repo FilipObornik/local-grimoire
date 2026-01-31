@@ -14,21 +14,27 @@ interface CitationRendererProps {
 function CitationLink({ citation }: { citation: ParsedCitation }) {
   const { getEffectiveRootPath } = useProjectStore();
   const { isWorkspaceMode } = useWorkspaceStore();
-  const { openFile, highlightLine } = useEditorStore();
+  const { openFile, highlightLine, clearHighlight } = useEditorStore();
 
   const handleClick = async () => {
     const rootPath = getEffectiveRootPath();
-    if (!rootPath) return;
+    if (!rootPath) {
+      console.warn('No project root path available for citation:', citation.filePath);
+      return;
+    }
 
     let fullPath = resolveFilePath(citation.filePath, rootPath, isWorkspaceMode);
+
+    // Clear any existing highlight first to ensure re-highlighting works
+    clearHighlight();
 
     try {
       await openFile(fullPath);
 
-      // Small delay to ensure file is loaded before highlighting
+      // Longer delay to ensure file is loaded and rendered before highlighting
       setTimeout(() => {
         highlightLine(fullPath, citation.lineStart);
-      }, 100);
+      }, 200);
     } catch (error) {
       // File not found at direct path, try searching for it
       console.log('Direct path failed, searching for file:', citation.filePath);
@@ -41,7 +47,7 @@ function CitationLink({ citation }: { citation: ParsedCitation }) {
           await openFile(foundPath);
           setTimeout(() => {
             highlightLine(foundPath, citation.lineStart);
-          }, 100);
+          }, 200);
           return;
         } catch (searchError) {
           console.error('Error opening found file:', searchError);
@@ -58,7 +64,7 @@ function CitationLink({ citation }: { citation: ParsedCitation }) {
       className="text-accent hover:underline font-mono text-xs cursor-pointer"
       title={`Go to ${citation.filePath}${citation.lineStart ? `:${citation.lineStart}` : ''}`}
     >
-      [{formatCitationDisplay(citation)}]
+      {formatCitationDisplay(citation)}
     </button>
   );
 }

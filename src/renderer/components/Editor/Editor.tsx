@@ -102,13 +102,18 @@ export default function Editor() {
 
   // Scroll to highlighted line and flash it (for Edit mode - CodeMirror)
   useEffect(() => {
-    if (highlightedLine && activeTab && highlightedLine.path === activeTab.path) {
+    if (highlightedLine && activeTab && highlightedLine.path === activeTab.path && !isPreviewMode) {
       // Small delay to ensure CodeMirror is mounted after switching from preview mode
       const timer = setTimeout(() => {
         const view = editorRef.current?.view;
         if (view) {
-          const lineNum = Math.min(highlightedLine.line, view.state.doc.lines);
+          const lineNum = Math.max(1, Math.min(highlightedLine.line, view.state.doc.lines));
           const line = view.state.doc.line(lineNum);
+
+          // Clear any existing flash first
+          view.dispatch({
+            effects: clearFlashEffect.of(null),
+          });
 
           // Scroll to line and apply flash effect
           view.dispatch({
@@ -130,10 +135,10 @@ export default function Editor() {
             }
           }, 1500);
         }
-      }, 50);
+      }, 100);
       return () => clearTimeout(timer);
     }
-  }, [highlightedLine, activeTab]);
+  }, [highlightedLine, activeTab, isPreviewMode]);
 
   const handleChange = useCallback(
     (value: string) => {

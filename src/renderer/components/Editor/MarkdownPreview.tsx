@@ -14,14 +14,23 @@ export default function MarkdownPreview({ content, highlightedLine }: MarkdownPr
   // Scroll to and flash highlighted line
   useEffect(() => {
     if (highlightedLine && containerRef.current) {
-      const lineElement = containerRef.current.querySelector(`[data-line="${highlightedLine}"]`);
-      if (lineElement) {
-        lineElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        lineElement.classList.add('flash-highlight');
-        setTimeout(() => {
-          lineElement.classList.remove('flash-highlight');
-        }, 1500);
-      }
+      // Small delay to ensure DOM is fully rendered
+      const timer = setTimeout(() => {
+        const lineElement = containerRef.current?.querySelector(`[data-line="${highlightedLine}"]`);
+        if (lineElement) {
+          // Remove any existing highlights first
+          containerRef.current?.querySelectorAll('.flash-highlight').forEach((el) => {
+            el.classList.remove('flash-highlight');
+          });
+
+          lineElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          lineElement.classList.add('flash-highlight');
+          setTimeout(() => {
+            lineElement.classList.remove('flash-highlight');
+          }, 1500);
+        }
+      }, 50);
+      return () => clearTimeout(timer);
     }
   }, [highlightedLine]);
 

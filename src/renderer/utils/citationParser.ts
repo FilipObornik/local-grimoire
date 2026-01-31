@@ -1,19 +1,20 @@
 import { Citation } from '../../shared/types';
 
 // Citation patterns from PRD
+// Note: [^\[\]] excludes both [ and ] to prevent capturing nested brackets
 const CITATION_PATTERNS = [
   // [filename.ext:123] or [filename.ext:123-456] - bracket format
-  /\[([^\]]+\.(md|mdx|txt|json|js|ts|tsx|jsx|py|rb|go|rs|java|c|cpp|h|hpp|css|scss|html|xml|yaml|yml|toml|sh|bash|zsh)):(\d+)(?:-(\d+))?\]/g,
+  /\[([^\[\]]+\.(md|mdx|txt|json|js|ts|tsx|jsx|py|rb|go|rs|java|c|cpp|h|hpp|css|scss|html|xml|yaml|yml|toml|sh|bash|zsh)):(\d+)(?:-(\d+))?\]/g,
   // `filename.ext:123` or `filename.ext:123-456`
   /`([^`]+\.(md|mdx|txt|json|js|ts|tsx|jsx|py|rb|go|rs|java|c|cpp|h|hpp|css|scss|html|xml|yaml|yml|toml|sh|bash|zsh)[^`]*):(\d+)(?:-(\d+))?`/g,
   // "in filename.md on line(s) 123" or "in filename.md lines 123-456"
   /in\s+[`"]?([^\s`"]+\.(md|mdx))[`"]?\s+(?:on\s+)?lines?\s+(\d+)(?:-(\d+))?/gi,
   // filename.md#L123 or filename.md#L123-L456
-  /([^\s]+\.(md|mdx|txt|json|js|ts|tsx|jsx|py))#L(\d+)(?:-L?(\d+))?/g,
+  /([^\s\[\]]+\.(md|mdx|txt|json|js|ts|tsx|jsx|py))#L(\d+)(?:-L?(\d+))?/g,
   // `./path/to/file.md` or `../path/to/file.md` (file reference without line)
   /`((?:\.\/|\.\.\/)?[^\s`]+\.(md|mdx))`/g,
   // [filename.ext] - bracket format without line number
-  /\[([^\]]+\.(md|mdx))\]/g,
+  /\[([^\[\]]+\.(md|mdx))\]/g,
 ];
 
 export interface ParsedCitation extends Citation {
@@ -36,7 +37,8 @@ export function parseCitations(text: string): ParsedCitation[] {
       if (seenRanges.has(rangeKey)) continue;
       seenRanges.add(rangeKey);
 
-      const filePath = match[1];
+      // Clean up file path - remove any stray brackets that might have been captured
+      const filePath = match[1].replace(/^[\[\]]+|[\[\]]+$/g, '');
       const lineStart = match[3] ? parseInt(match[3], 10) : undefined;
       const lineEnd = match[4] ? parseInt(match[4], 10) : undefined;
 
