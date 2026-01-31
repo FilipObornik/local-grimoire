@@ -26,6 +26,11 @@ const IPC_CHANNELS = {
   CONVERSATION_LOAD: 'conversation:load',
   CONVERSATION_SAVE_SESSION_ID: 'conversation:save-session-id',
   CONVERSATION_GET_SESSION_ID: 'conversation:get-session-id',
+  CHAT_HISTORY_LOAD: 'chat-history:load',
+  CHAT_HISTORY_SAVE: 'chat-history:save',
+  CHAT_HISTORY_CREATE_CHAT: 'chat-history:create-chat',
+  CHAT_HISTORY_UPDATE_CHAT: 'chat-history:update-chat',
+  CHAT_HISTORY_DELETE_CHAT: 'chat-history:delete-chat',
 } as const;
 
 // Type definitions for the renderer
@@ -95,6 +100,20 @@ interface ClaudeMessage {
     result?: string;
   };
   thinking?: string;
+}
+
+interface Chat {
+  id: string;
+  sessionId: string | null;
+  createdAt: number;
+  lastActiveAt: number;
+  name?: string;
+}
+
+interface ChatHistoryData {
+  chats: Chat[];
+  openChatIds: string[];
+  activeChatId?: string | null;
 }
 
 // Expose protected methods to the renderer process
@@ -186,6 +205,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   getSessionId: (workspaceId: string): Promise<string | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.CONVERSATION_GET_SESSION_ID, workspaceId),
+
+  // Chat history
+  loadChatHistory: (workspaceId: string, workspaceCwd: string): Promise<{ history: ChatHistoryData; chatMessages: Record<string, ClaudeMessage[]> }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_HISTORY_LOAD, workspaceId, workspaceCwd),
+
+  saveChatHistory: (workspaceId: string, data: ChatHistoryData): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_HISTORY_SAVE, workspaceId, data),
+
+  createChat: (workspaceId: string, name?: string): Promise<Chat> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_HISTORY_CREATE_CHAT, workspaceId, name),
+
+  updateChat: (workspaceId: string, chatId: string, updates: Partial<Chat>): Promise<Chat | null> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_HISTORY_UPDATE_CHAT, workspaceId, chatId, updates),
+
+  deleteChat: (workspaceId: string, chatId: string): Promise<boolean> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CHAT_HISTORY_DELETE_CHAT, workspaceId, chatId),
 });
 
 // Type declaration for the renderer
@@ -221,6 +256,11 @@ declare global {
       loadConversation: (workspaceId: string, workspaceCwd: string) => Promise<{ messages: ClaudeMessage[]; sessionId: string | null }>;
       saveSessionId: (workspaceId: string, sessionId: string | null) => Promise<void>;
       getSessionId: (workspaceId: string) => Promise<string | null>;
+      loadChatHistory: (workspaceId: string, workspaceCwd: string) => Promise<{ history: ChatHistoryData; chatMessages: Record<string, ClaudeMessage[]> }>;
+      saveChatHistory: (workspaceId: string, data: ChatHistoryData) => Promise<void>;
+      createChat: (workspaceId: string, name?: string) => Promise<Chat>;
+      updateChat: (workspaceId: string, chatId: string, updates: Partial<Chat>) => Promise<Chat | null>;
+      deleteChat: (workspaceId: string, chatId: string) => Promise<boolean>;
     };
   }
 }

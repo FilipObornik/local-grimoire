@@ -16,6 +16,9 @@ interface ClaudeState {
   error: string | null;
   sessionId: string | null;
 
+  // Track which chat initiated the current request
+  requestChatId: string | null;
+
   // Streaming state
   currentThinking: string;
   currentToolCalls: ToolCall[];
@@ -49,6 +52,9 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   error: null,
   sessionId: null,
 
+  // Track which chat initiated the current request
+  requestChatId: null,
+
   // Streaming state
   currentThinking: '',
   currentToolCalls: [],
@@ -61,10 +67,34 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     set({ messages, isLoading, sessionId, currentThinking: '', currentToolCalls: [] });
   },
 
-  addMessage: (message) =>
-    set((state) => ({
-      messages: [...state.messages, message],
-    })),
+  addMessage: (message) => {
+    const { requestChatId } = get();
+
+    // Route to workspace store for the specific chat
+    import('./useWorkspaceStore').then(({ useWorkspaceStore }) => {
+      const workspaceStore = useWorkspaceStore.getState();
+      const currentState = workspaceStore.currentWorkspaceId
+        ? workspaceStore.workspaceStates.get(workspaceStore.currentWorkspaceId)
+        : null;
+
+      if (requestChatId && currentState) {
+        // Add message to the specific chat that initiated the request
+        workspaceStore.addMessageToChat(requestChatId, message);
+
+        // Only update ClaudeStore.messages (UI) if the request chat is still active
+        if (currentState.activeChatId === requestChatId) {
+          set((state) => ({
+            messages: [...state.messages, message],
+          }));
+        }
+      } else {
+        // Fallback: no requestChatId, add to current messages
+        set((state) => ({
+          messages: [...state.messages, message],
+        }));
+      }
+    });
+  },
 
   clearMessages: () => set({ messages: [], sessionId: null }),
 
@@ -94,11 +124,16 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
       case 'system':
         // System init message - capture session_id for conversation continuity
         if (message.subtype === 'init' && message.session_id) {
+          const { requestChatId } = get();
           set({ sessionId: message.session_id });
-          // Persist sessionId to disk for the current workspace (lazy import to avoid circular dependency)
+          // Persist sessionId to disk for the current workspace and update the request chat
           import('./useWorkspaceStore').then(({ useWorkspaceStore }) => {
-            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
-            if (workspaceId) {
+            const workspaceStore = useWorkspaceStore.getState();
+            const workspaceId = workspaceStore.currentWorkspaceId;
+            if (workspaceId && requestChatId) {
+              // Update the specific chat that initiated the request with new sessionId
+              workspaceStore.updateChatSessionId(requestChatId, message.session_id);
+              // Also persist via old method for backward compatibility
               window.electronAPI.saveSessionId(workspaceId, message.session_id);
             }
           });
@@ -149,6 +184,8 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
                   ? block.content.map(c => c.text || '').join('\n')
                   : '';
 
+              const { requestChatId } = get();
+
               // Update tool call in currentToolCalls
               set({
                 currentToolCalls: get().currentToolCalls.map((tc) =>
@@ -158,20 +195,63 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
                 ),
               });
 
-              // Update tool call in messages history
-              set({
-                messages: get().messages.map((msg) =>
-                  msg.toolCall?.id === block.tool_use_id
-                    ? {
-                        ...msg,
-                        toolCall: {
-                          ...msg.toolCall,
-                          status: 'completed' as const,
-                          result: resultText.substring(0, 500),
-                        },
-                      }
-                    : msg
-                ),
+              // Update tool call in workspace store's specific chat
+              import('./useWorkspaceStore').then(({ useWorkspaceStore }) => {
+                const workspaceStore = useWorkspaceStore.getState();
+                const currentState = workspaceStore.currentWorkspaceId
+                  ? workspaceStore.workspaceStates.get(workspaceStore.currentWorkspaceId)
+                  : null;
+
+                if (requestChatId && currentState && workspaceStore.currentWorkspaceId) {
+                  // Update in the specific chat that initiated the request
+                  const chat = currentState.openChats.get(requestChatId);
+                  if (chat) {
+                    const updatedMessages = chat.messages.map((msg) =>
+                      msg.toolCall?.id === block.tool_use_id
+                        ? {
+                            ...msg,
+                            toolCall: {
+                              ...msg.toolCall,
+                              status: 'completed' as const,
+                              result: resultText.substring(0, 500),
+                            },
+                          }
+                        : msg
+                    );
+
+                    const newOpenChats = new Map(currentState.openChats);
+                    newOpenChats.set(requestChatId, { ...chat, messages: updatedMessages });
+
+                    const newStates = new Map(workspaceStore.workspaceStates);
+                    newStates.set(workspaceStore.currentWorkspaceId, {
+                      ...currentState,
+                      openChats: newOpenChats,
+                      // Only update legacy messages if this is the active chat
+                      messages: requestChatId === currentState.activeChatId ? updatedMessages : currentState.messages,
+                    });
+
+                    // Use internal set from zustand
+                    useWorkspaceStore.setState({ workspaceStates: newStates });
+
+                    // Only update ClaudeStore.messages if request chat is still active
+                    if (currentState.activeChatId === requestChatId) {
+                      set({
+                        messages: get().messages.map((msg) =>
+                          msg.toolCall?.id === block.tool_use_id
+                            ? {
+                                ...msg,
+                                toolCall: {
+                                  ...msg.toolCall,
+                                  status: 'completed' as const,
+                                  result: resultText.substring(0, 500),
+                                },
+                              }
+                            : msg
+                        ),
+                      });
+                    }
+                  }
+                }
               });
             }
           }
@@ -182,11 +262,12 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
         // Final result - complete the response
         if (message.subtype === 'success') {
           get().resetStreamingState();
-          set({ isLoading: false });
+          set({ isLoading: false, requestChatId: null });
         } else if (message.subtype === 'error') {
           set({
             error: message.result || 'Unknown error occurred',
-            isLoading: false
+            isLoading: false,
+            requestChatId: null
           });
           get().resetStreamingState();
         }
@@ -206,15 +287,23 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
   sendPrompt: async (prompt: string, workingDir: string, workspaceId?: string) => {
     const { addMessage, resetStreamingState, handleStreamMessage, sessionId } = get();
 
-    // Add user message
+    // Capture which chat initiated this request - MUST be set before addMessage
+    const { useWorkspaceStore } = await import('./useWorkspaceStore');
+    const workspaceStore = useWorkspaceStore.getState();
+    const requestChatId = workspaceStore.currentWorkspaceId
+      ? workspaceStore.workspaceStates.get(workspaceStore.currentWorkspaceId)?.activeChatId || null
+      : null;
+
+    // Set requestChatId BEFORE adding user message so it routes correctly
+    set({ isLoading: true, error: null, requestChatId });
+    resetStreamingState();
+
+    // Add user message (now requestChatId is set, so it routes to correct chat)
     addMessage({
       role: 'user',
       content: prompt,
       timestamp: Date.now(),
     });
-
-    set({ isLoading: true, error: null });
-    resetStreamingState();
 
     // Set up stream listener with workspace filtering
     const unsubscribe = window.electronAPI.onClaudeStream(async (data: unknown) => {
@@ -226,7 +315,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
       const isFromDifferentWorkspace = streamMsg.workspaceId && currentWorkspaceId && streamMsg.workspaceId !== currentWorkspaceId;
 
       // Handle result messages for other workspaces - update their loading state
-      if (isFromDifferentWorkspace && streamMsg.type === 'result') {
+      if (isFromDifferentWorkspace && streamMsg.type === 'result' && streamMsg.workspaceId) {
         console.log('[Claude] Result message for different workspace:', streamMsg.workspaceId, '- updating its loading state');
         useWorkspaceStore.getState().updateWorkspaceState(streamMsg.workspaceId, { isClaudeRunning: false });
         return;
@@ -246,7 +335,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
         console.log('[Claude] Saving sessionId:', streamMsg.session_id, 'for workspace:', workspaceId);
         window.electronAPI.saveSessionId(workspaceId, streamMsg.session_id)
           .then(() => console.log('[Claude] SessionId saved successfully'))
-          .catch((err) => console.error('[Claude] Failed to save sessionId:', err));
+          .catch((err: unknown) => console.error('[Claude] Failed to save sessionId:', err));
       }
     });
 
@@ -276,7 +365,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
     try {
       await window.electronAPI.cancelClaudeCommand();
       get().resetStreamingState();
-      set({ isLoading: false });
+      set({ isLoading: false, requestChatId: null });
     } catch (error) {
       console.error('Error canceling request:', error);
     }

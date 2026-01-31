@@ -128,20 +128,20 @@ export default function TabBar() {
             onClick={handleCloseThis}
             className="w-full px-3 py-1.5 text-sm text-left hover:bg-background/50 text-foreground"
           >
-            Zavřít
+            Close
           </button>
           <button
             onClick={handleCloseOthers}
             className="w-full px-3 py-1.5 text-sm text-left hover:bg-background/50 text-foreground"
             disabled={tabs.length <= 1}
           >
-            Zavřít ostatní
+            Close others
           </button>
           <button
             onClick={handleCloseAll}
             className="w-full px-3 py-1.5 text-sm text-left hover:bg-background/50 text-foreground"
           >
-            Zavřít vše
+            Close all
           </button>
         </div>
       )}

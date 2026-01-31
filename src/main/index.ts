@@ -5,6 +5,7 @@ import { setupClaudeHandlers } from './services/claudeCode';
 import { setupSettingsHandlers } from './services/settings';
 import { setupWorkspaceHandlers } from './services/workspace';
 import { setupConversationHandlers } from './services/conversationPersistence';
+import { setupChatHistoryHandlers } from './services/chatHistory';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -50,6 +51,7 @@ app.whenReady().then(() => {
   setupSettingsHandlers(ipcMain);
   setupWorkspaceHandlers(ipcMain);
   setupConversationHandlers(ipcMain);
+  setupChatHistoryHandlers(ipcMain);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

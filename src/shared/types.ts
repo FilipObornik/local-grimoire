@@ -86,6 +86,21 @@ export type StreamMessage =
   | { type: 'user'; message: { role: 'user'; content: ContentBlock[] }; session_id: string }
   | { type: 'result'; subtype: 'success' | 'error'; result?: string; is_error?: boolean; duration_ms?: number; total_cost_usd?: number; session_id: string }
 
+// Chat types
+export interface Chat {
+  id: string;
+  sessionId: string | null;  // null = new chat without session
+  createdAt: number;
+  lastActiveAt: number;
+  name?: string;  // first message or auto-generated
+}
+
+export interface ChatHistoryData {
+  chats: Chat[];
+  openChatIds: string[];
+  activeChatId?: string | null;  // Last active chat to restore on refresh
+}
+
 // Workspace types
 export interface WorkspaceFolder {
   id: string;
@@ -156,6 +171,13 @@ export const IPC_CHANNELS = {
   WORKSPACE_DELETE: 'workspace:delete',
   WORKSPACE_ADD_FOLDER: 'workspace:add-folder',
   WORKSPACE_REMOVE_FOLDER: 'workspace:remove-folder',
+
+  // Chat history
+  CHAT_HISTORY_LOAD: 'chat-history:load',
+  CHAT_HISTORY_SAVE: 'chat-history:save',
+  CHAT_HISTORY_CREATE_CHAT: 'chat-history:create-chat',
+  CHAT_HISTORY_UPDATE_CHAT: 'chat-history:update-chat',
+  CHAT_HISTORY_DELETE_CHAT: 'chat-history:delete-chat',
 
   // Window
   MINIMIZE: 'window:minimize',
