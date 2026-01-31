@@ -22,6 +22,8 @@ export default function ChatTabs() {
   const { openChats, activeChatId, chatHistory } = currentState;
   const openChatsList = Array.from(openChats.entries());
 
+  console.log('[ChatTabs] render', { openChatsList: openChatsList.map(([id, c]) => ({ id, hasUnread: c.hasUnread })) });
+
   const handleNewChat = async () => {
     await createNewChat();
   };
@@ -51,31 +53,36 @@ export default function ChatTabs() {
   return (
     <>
       <div className="flex items-center bg-muted/50 border-b border-border">
-        {/* Chat tabs */}
-        <div className="flex-1 flex overflow-x-auto">
+        {/* Chat tabs - horizontally scrollable */}
+        <div className="flex-1 flex overflow-x-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
           {openChatsList.map(([chatId, chat]) => (
             <div
               key={chatId}
               onClick={() => setActiveChat(chatId)}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer border-r border-border min-w-0 max-w-40 ${
+              className={`flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer border-r border-border min-w-[120px] max-w-[200px] flex-shrink-0 ${
                 activeChatId === chatId
                   ? 'bg-background text-foreground'
                   : 'text-muted-foreground hover:bg-background/50'
               }`}
             >
-              <svg
-                className="w-3 h-3 flex-shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                />
-              </svg>
+              <div className="relative flex-shrink-0">
+                <svg
+                  className="w-3 h-3"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+                  />
+                </svg>
+                {chat.hasUnread && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full" />
+                )}
+              </div>
               <span className="truncate flex-1">{getChatName(chatId)}</span>
               <button
                 onClick={(e) => handleCloseChat(e, chatId)}

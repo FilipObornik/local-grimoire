@@ -23,6 +23,7 @@ export interface OpenChatState {
   chatId: string;
   messages: ClaudeMessage[];
   sessionId: string | null;
+  hasUnread: boolean;  // New message arrived while chat was not active
 }
 
 // State saved per workspace
@@ -265,6 +266,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
               chatId,
               messages: chatMessages[chatId] || [],
               sessionId: chat.sessionId,
+              hasUnread: false,
             });
           }
         }
@@ -310,6 +312,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             chatId: legacyChat.id,
             messages: conversationData.messages,
             sessionId: conversationData.sessionId,
+            hasUnread: false,
           }]]);
           initialState.activeChatId = legacyChat.id;
 
@@ -550,6 +553,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         chatId: chat.id,
         messages: [],
         sessionId: null,
+        hasUnread: false,
       });
 
       // Update chat history
@@ -614,6 +618,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       chatId,
       messages,
       sessionId: chat.sessionId,
+      hasUnread: false,
     });
 
     // Save open chat IDs and active chat to disk
@@ -701,9 +706,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const chat = currentState.openChats.get(chatId);
     if (!chat) return;
 
+    // Clear unread flag for the activated chat
+    const newOpenChats = new Map(currentState.openChats);
+    newOpenChats.set(chatId, { ...chat, hasUnread: false });
+
     const newStates = new Map(workspaceStates);
     newStates.set(currentWorkspaceId, {
       ...currentState,
+      openChats: newOpenChats,
       activeChatId: chatId,
       messages: chat.messages,
       sessionId: chat.sessionId,
@@ -872,6 +882,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             chatId,
             messages: chatMessages[chatId] || [],
             sessionId: chat.sessionId,
+            hasUnread: false,
           });
         }
       }
@@ -933,10 +944,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     // Update messages for the specific chat
     const newChatMessages = [...targetChat.messages, message];
+    const isInactiveChat = chatId !== currentState.activeChatId;
+    // Mark as unread if any non-user message arrives to inactive chat (assistant text or tool calls)
+    const hasUnread = targetChat.hasUnread || (isInactiveChat && message.role !== 'user');
+
+    console.log('[addMessageToChat]', { chatId, activeChatId: currentState.activeChatId, isInactiveChat, role: message.role, hasUnread });
+
     const newOpenChats = new Map(currentState.openChats);
     newOpenChats.set(chatId, {
       ...targetChat,
       messages: newChatMessages,
+      hasUnread,
     });
 
     // Update chat name if this is the first user message
