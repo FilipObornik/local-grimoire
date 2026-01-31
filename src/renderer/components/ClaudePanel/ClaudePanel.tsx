@@ -211,28 +211,30 @@ export default function ClaudePanel() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input area */}
-      <form onSubmit={handleSubmit} className="p-3 border-t border-border">
-        <div className="flex gap-2">
-          <textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={rootPath ? 'Ask Claude about your code...' : 'Open a folder first...'}
-            disabled={!rootPath || isLoading || isInstalled === false}
-            rows={1}
-            className="flex-1 px-3 py-2 bg-muted border border-border rounded text-sm resize-none focus:outline-none focus:border-primary disabled:opacity-50"
-          />
-          <button
-            type="submit"
-            disabled={!input.trim() || isLoading || !rootPath || isInstalled === false}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded text-sm font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
-          >
-            Send
-          </button>
-        </div>
-      </form>
+      {/* Input area - only show when there's an active chat */}
+      {(!currentWorkspaceId || hasActiveChat) && (
+        <form onSubmit={handleSubmit} className="p-3 border-t border-border">
+          <div className="flex gap-2">
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={rootPath ? 'Unleash Claude to your grimoire...' : 'Open a folder first...'}
+              disabled={!rootPath || isLoading || isInstalled === false}
+              rows={1}
+              className="flex-1 px-3 py-2 bg-muted border border-border rounded text-sm resize-none focus:outline-none focus:border-primary disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || isLoading || !rootPath || isInstalled === false}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded text-sm font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+            >
+              Send
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
