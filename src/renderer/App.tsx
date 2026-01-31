@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useProjectStore } from './stores/useProjectStore';
 import { useClaudeStore } from './stores/useClaudeStore';
 import { useLayoutStore } from './stores/useLayoutStore';
@@ -20,6 +20,18 @@ function App() {
     useLayoutStore();
   const { addFolder } = useWorkspaceStore();
 
+  // Debounced refresh for file tree
+  const refreshTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const debouncedRefresh = useCallback(() => {
+    if (refreshTimeoutRef.current) {
+      clearTimeout(refreshTimeoutRef.current);
+    }
+    refreshTimeoutRef.current = setTimeout(() => {
+      refreshFileTree();
+      refreshTimeoutRef.current = null;
+    }, 300); // 300ms debounce
+  }, [refreshFileTree]);
+
   useEffect(() => {
     // Check if Claude is installed on mount
     checkInstalled();
@@ -30,15 +42,20 @@ function App() {
     // Restore last workspace (creates default if none exists)
     restoreLastFolder();
 
-    // Set up file watcher listener
+    // Set up file watcher listener with debounce
     const unsubscribe = window.electronAPI.onFileChanged((event, _filePath) => {
       if (event === 'change' || event === 'rename') {
-        refreshFileTree();
+        debouncedRefresh();
       }
     });
 
-    return () => unsubscribe();
-  }, [checkInstalled, refreshFileTree, restoreLastFolder, loadSavedLayout]);
+    return () => {
+      unsubscribe();
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+      }
+    };
+  }, [checkInstalled, debouncedRefresh, restoreLastFolder, loadSavedLayout]);
 
   const handleAddFolder = async () => {
     try {

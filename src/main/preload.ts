@@ -10,6 +10,10 @@ const IPC_CHANNELS = {
   UNWATCH_DIRECTORY: 'fs:unwatch-directory',
   FILE_CHANGED: 'fs:file-changed',
   FIND_FILE: 'fs:find-file',
+  RENAME_FILE: 'fs:rename-file',
+  DELETE_FILE: 'fs:delete-file',
+  MOVE_FILE: 'fs:move-file',
+  CREATE_FOLDER: 'fs:create-folder',
   CLAUDE_EXECUTE: 'claude:execute',
   CLAUDE_STREAM: 'claude:stream',
   CLAUDE_CANCEL: 'claude:cancel',
@@ -140,6 +144,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   findFile: (rootPath: string, fileName: string): Promise<string | null> =>
     ipcRenderer.invoke(IPC_CHANNELS.FIND_FILE, rootPath, fileName),
 
+  renameFile: (oldPath: string, newName: string): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.RENAME_FILE, oldPath, newName),
+
+  deleteFile: (filePath: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.DELETE_FILE, filePath),
+
+  moveFile: (sourcePath: string, targetDir: string): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.MOVE_FILE, sourcePath, targetDir),
+
+  createFolder: (parentDir: string, folderName: string): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CREATE_FOLDER, parentDir, folderName),
+
   onFileChanged: (callback: (event: string, filePath: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, eventType: string, filePath: string) => {
       callback(eventType, filePath);
@@ -234,6 +250,10 @@ declare global {
       watchDirectory: (dirPath: string) => Promise<void>;
       unwatchDirectory: (dirPath: string) => Promise<void>;
       findFile: (rootPath: string, fileName: string) => Promise<string | null>;
+      renameFile: (oldPath: string, newName: string) => Promise<string>;
+      deleteFile: (filePath: string) => Promise<void>;
+      moveFile: (sourcePath: string, targetDir: string) => Promise<string>;
+      createFolder: (parentDir: string, folderName: string) => Promise<string>;
       onFileChanged: (callback: (event: string, filePath: string) => void) => () => void;
       executeClaudeCommand: (
         prompt: string,

@@ -12,6 +12,10 @@ const IPC_CHANNELS = {
   UNWATCH_DIRECTORY: 'fs:unwatch-directory',
   FILE_CHANGED: 'fs:file-changed',
   FIND_FILE: 'fs:find-file',
+  RENAME_FILE: 'fs:rename-file',
+  DELETE_FILE: 'fs:delete-file',
+  MOVE_FILE: 'fs:move-file',
+  CREATE_FOLDER: 'fs:create-folder',
 } as const;
 
 // Track current project path for CLAUDE.md cleanup
@@ -282,6 +286,85 @@ export function setupFileSystemHandlers(ipcMain: IpcMain, dialog: Dialog) {
     IPC_CHANNELS.FIND_FILE,
     async (_event, rootPath: string, fileName: string): Promise<string | null> => {
       return findFileByName(rootPath, fileName);
+    }
+  );
+
+  // Rename file or directory
+  ipcMain.handle(
+    IPC_CHANNELS.RENAME_FILE,
+    async (_event, oldPath: string, newName: string): Promise<string> => {
+      try {
+        const dir = path.dirname(oldPath);
+        const newPath = path.join(dir, newName);
+
+        // Check if target already exists
+        if (fs.existsSync(newPath)) {
+          throw new Error('A file or folder with that name already exists');
+        }
+
+        fs.renameSync(oldPath, newPath);
+        return newPath;
+      } catch (error) {
+        throw new Error(`Failed to rename: ${(error as Error).message}`);
+      }
+    }
+  );
+
+  // Delete file or directory
+  ipcMain.handle(
+    IPC_CHANNELS.DELETE_FILE,
+    async (_event, filePath: string): Promise<void> => {
+      try {
+        const stats = fs.statSync(filePath);
+        if (stats.isDirectory()) {
+          fs.rmSync(filePath, { recursive: true, force: true });
+        } else {
+          fs.unlinkSync(filePath);
+        }
+      } catch (error) {
+        throw new Error(`Failed to delete: ${(error as Error).message}`);
+      }
+    }
+  );
+
+  // Move file or directory
+  ipcMain.handle(
+    IPC_CHANNELS.MOVE_FILE,
+    async (_event, sourcePath: string, targetDir: string): Promise<string> => {
+      try {
+        const fileName = path.basename(sourcePath);
+        const targetPath = path.join(targetDir, fileName);
+
+        // Check if target already exists
+        if (fs.existsSync(targetPath)) {
+          throw new Error('A file or folder with that name already exists in the destination');
+        }
+
+        fs.renameSync(sourcePath, targetPath);
+        return targetPath;
+      } catch (error) {
+        throw new Error(`Failed to move: ${(error as Error).message}`);
+      }
+    }
+  );
+
+  // Create new folder
+  ipcMain.handle(
+    IPC_CHANNELS.CREATE_FOLDER,
+    async (_event, parentDir: string, folderName: string): Promise<string> => {
+      try {
+        const newPath = path.join(parentDir, folderName);
+
+        // Check if already exists
+        if (fs.existsSync(newPath)) {
+          throw new Error('A folder with that name already exists');
+        }
+
+        fs.mkdirSync(newPath, { recursive: true });
+        return newPath;
+      } catch (error) {
+        throw new Error(`Failed to create folder: ${(error as Error).message}`);
+      }
     }
   );
 }

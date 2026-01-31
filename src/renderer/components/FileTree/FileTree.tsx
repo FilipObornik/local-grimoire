@@ -1,7 +1,15 @@
-import { Tree, NodeRendererProps } from 'react-arborist';
+import { useState, useCallback } from 'react';
+import { Tree, NodeRendererProps, NodeApi } from 'react-arborist';
 import { useProjectStore } from '../../stores/useProjectStore';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { FileNode } from '../../../shared/types';
+import FileContextMenu from './FileContextMenu';
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  node: FileNode;
+}
 
 function FileIcon({ isDirectory, name }: { isDirectory: boolean; name: string }) {
   if (isDirectory) {
@@ -37,7 +45,12 @@ function FileIcon({ isDirectory, name }: { isDirectory: boolean; name: string })
   );
 }
 
-function Node({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
+function Node({
+  node,
+  style,
+  dragHandle,
+  onContextMenu,
+}: NodeRendererProps<FileNode> & { onContextMenu: (e: React.MouseEvent, node: FileNode) => void }) {
   const { openFile } = useEditorStore();
   const { setSelectedFile } = useProjectStore();
 
@@ -50,6 +63,12 @@ function Node({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
     }
   };
 
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onContextMenu(e, node.data);
+  };
+
   return (
     <div
       ref={dragHandle}
@@ -58,6 +77,7 @@ function Node({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
         node.isSelected ? 'bg-border' : ''
       }`}
       onClick={handleClick}
+      onContextMenu={handleContextMenu}
     >
       {node.data.isDirectory && (
         <span className="text-muted-foreground text-xs">
@@ -72,10 +92,87 @@ function Node({ node, style, dragHandle }: NodeRendererProps<FileNode>) {
 }
 
 export default function FileTree() {
-  const { getEffectiveFileTree, getEffectiveSelectedFile } = useProjectStore();
+  const { getEffectiveFileTree, getEffectiveSelectedFile, refreshFileTree } = useProjectStore();
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const fileTree = getEffectiveFileTree();
   const selectedFile = getEffectiveSelectedFile();
+
+  const handleContextMenu = useCallback((e: React.MouseEvent, node: FileNode) => {
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      node,
+    });
+  }, []);
+
+  const handleCloseContextMenu = useCallback(() => {
+    setContextMenu(null);
+  }, []);
+
+  const handleRename = useCallback(async (oldPath: string, newName: string) => {
+    try {
+      await window.electronAPI.renameFile(oldPath, newName);
+      await refreshFileTree();
+    } catch (error) {
+      console.error('Rename failed:', error);
+      throw error;
+    }
+  }, [refreshFileTree]);
+
+  const handleDelete = useCallback(async (path: string) => {
+    try {
+      await window.electronAPI.deleteFile(path);
+      await refreshFileTree();
+    } catch (error) {
+      console.error('Delete failed:', error);
+      throw error;
+    }
+  }, [refreshFileTree]);
+
+  const handleCreateFolder = useCallback(async (parentDir: string, folderName: string) => {
+    try {
+      await window.electronAPI.createFolder(parentDir, folderName);
+      await refreshFileTree();
+    } catch (error) {
+      console.error('Create folder failed:', error);
+      throw error;
+    }
+  }, [refreshFileTree]);
+
+  const handleMove = useCallback(async (args: {
+    dragIds: string[];
+    parentId: string | null;
+    index: number;
+    dragNodes: NodeApi<FileNode>[];
+    parentNode: NodeApi<FileNode> | null;
+  }) => {
+    const { dragNodes, parentNode } = args;
+
+    // Can't move to root in our case
+    if (!parentNode) return;
+
+    // Only allow dropping on directories
+    if (!parentNode.data.isDirectory) return;
+
+    const targetDir = parentNode.data.path;
+
+    for (const dragNode of dragNodes) {
+      const sourcePath = dragNode.data.path;
+
+      // Don't move to same directory
+      const sourceDir = sourcePath.substring(0, sourcePath.lastIndexOf('/'));
+      if (sourceDir === targetDir) continue;
+
+      try {
+        await window.electronAPI.moveFile(sourcePath, targetDir);
+      } catch (error) {
+        console.error('Move failed:', error);
+      }
+    }
+
+    await refreshFileTree();
+  }, [refreshFileTree]);
 
   if (fileTree.length === 0) {
     return (
@@ -95,11 +192,24 @@ export default function FileTree() {
         indent={16}
         rowHeight={28}
         selection={selectedFile || undefined}
-        disableDrag
-        disableDrop
+        onMove={handleMove}
       >
-        {Node}
+        {(props) => <Node {...props} onContextMenu={handleContextMenu} />}
       </Tree>
+
+      {contextMenu && (
+        <FileContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          isDirectory={contextMenu.node.isDirectory}
+          filePath={contextMenu.node.path}
+          fileName={contextMenu.node.name}
+          onClose={handleCloseContextMenu}
+          onRename={handleRename}
+          onDelete={handleDelete}
+          onCreateFolder={handleCreateFolder}
+        />
+      )}
     </div>
   );
 }
