@@ -1,7 +1,7 @@
 {
-  "name": "local-brain",
+  "name": "local-grimoire",
   "version": "1.0.0",
-  "description": "Markdown editor with Claude Code AI integration and clickable citations",
+  "description": "Claude Code powered knowledge base with citations for your local files",
   "main": "dist/main/main/index.js",
   "scripts": {
     "dev": "concurrently \"npm run dev:main\" \"npm run dev:renderer\"",
@@ -53,8 +53,8 @@
     "vite": "^5.2.10"
   },
   "build": {
-    "appId": "com.local-brain.app",
-    "productName": "Local Brain",
+    "appId": "com.local-grimoire.app",
+    "productName": "Local Grimoire",
     "mac": {
       "category": "public.app-category.developer-tools",
       "target": [
