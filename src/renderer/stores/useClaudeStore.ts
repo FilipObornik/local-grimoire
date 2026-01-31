@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 import type { StreamMessage, ToolCall } from '../../shared/types';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.claude;
 
 interface ClaudeMessage {
   role: 'user' | 'assistant' | 'tool';
@@ -316,26 +319,26 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
 
       // Handle result messages for other workspaces - update their loading state
       if (isFromDifferentWorkspace && streamMsg.type === 'result' && streamMsg.workspaceId) {
-        console.log('[Claude] Result message for different workspace:', streamMsg.workspaceId, '- updating its loading state');
+        log.debug('Result message for different workspace:', streamMsg.workspaceId, '- updating its loading state');
         useWorkspaceStore.getState().updateWorkspaceState(streamMsg.workspaceId, { isClaudeRunning: false });
         return;
       }
 
       // Filter out other messages from different workspaces
       if (isFromDifferentWorkspace) {
-        console.log('[Claude] Ignoring message from different workspace:', streamMsg.workspaceId, 'current:', currentWorkspaceId);
+        log.debug('Ignoring message from different workspace:', streamMsg.workspaceId, 'current:', currentWorkspaceId);
         return;
       }
 
-      console.log('[Claude] Stream message:', streamMsg.type, streamMsg);
+      log.debug('Stream message:', streamMsg.type, streamMsg);
       handleStreamMessage(streamMsg);
 
       // Persist sessionId when we receive it from system init message
       if (streamMsg.type === 'system' && 'subtype' in streamMsg && streamMsg.subtype === 'init' && 'session_id' in streamMsg && streamMsg.session_id && workspaceId) {
-        console.log('[Claude] Saving sessionId:', streamMsg.session_id, 'for workspace:', workspaceId);
+        log.debug('Saving sessionId:', streamMsg.session_id, 'for workspace:', workspaceId);
         window.electronAPI.saveSessionId(workspaceId, streamMsg.session_id)
-          .then(() => console.log('[Claude] SessionId saved successfully'))
-          .catch((err: unknown) => console.error('[Claude] Failed to save sessionId:', err));
+          .then(() => log.debug('SessionId saved successfully'))
+          .catch((err: unknown) => log.error('Failed to save sessionId:', err));
       }
     });
 
@@ -367,7 +370,7 @@ export const useClaudeStore = create<ClaudeState>((set, get) => ({
       get().resetStreamingState();
       set({ isLoading: false, requestChatId: null });
     } catch (error) {
-      console.error('Error canceling request:', error);
+      log.error('Error canceling request:', error);
     }
   },
 }));

@@ -1,6 +1,17 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-// IPC channel names - inlined to avoid import issues in sandboxed preload
+/**
+ * IMPORTANT: Types and IPC channels are defined inline in this file because
+ * preload scripts run in a sandboxed environment and cannot import from
+ * other modules at runtime.
+ *
+ * The canonical type definitions are in: src/shared/types.ts
+ * When updating types, ensure both files stay in sync.
+ *
+ * IPC channel names are also defined in: src/shared/types.ts
+ */
+
+// IPC channel names - keep in sync with src/shared/types.ts
 const IPC_CHANNELS = {
   OPEN_FOLDER_DIALOG: 'fs:open-folder-dialog',
   READ_DIRECTORY: 'fs:read-directory',
@@ -37,7 +48,7 @@ const IPC_CHANNELS = {
   CHAT_HISTORY_DELETE_CHAT: 'chat-history:delete-chat',
 } as const;
 
-// Type definitions for the renderer
+// Type definitions for the renderer - keep in sync with src/shared/types.ts
 interface FileNode {
   id: string;
   name: string;

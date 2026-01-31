@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import type { FileNode, EditorTab, Workspace, WorkspaceSummary, WorkspaceFolder, Chat, ChatHistoryData } from '../../shared/types';
 import { useEditorStore } from './useEditorStore';
 import { useClaudeStore } from './useClaudeStore';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.workspace;
 
 // Claude message type for workspace state
 interface ClaudeMessage {
@@ -127,7 +130,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const workspaces = await window.electronAPI.listWorkspaces();
       set({ workspaces });
     } catch (error) {
-      console.error('Error loading workspaces:', error);
+      log.error('Error loading workspaces:', error);
     } finally {
       set({ isLoading: false });
     }
@@ -191,7 +194,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       return workspace;
     } catch (error) {
-      console.error('Error creating workspace:', error);
+      log.error('Error creating workspace:', error);
       throw error;
     } finally {
       set({ isLoading: false });
@@ -247,7 +250,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       // Load chat history for workspace
       const updatedStates = new Map(get().workspaceStates);
-      console.log('[Workspace] Loading chat history for workspace:', id);
+      log.debug('Loading chat history for workspace:', id);
 
       const existingState = updatedStates.get(id);
       const initialState = existingState || createEmptySessionState();
@@ -255,7 +258,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       // Try to load chat history first
       try {
         const { history, chatMessages } = await window.electronAPI.loadChatHistory(id, workspace.foldersPath);
-        console.log('[Workspace] Loaded chat history:', history);
+        log.debug('Loaded chat history:', history);
 
         // Build open chats map
         const newOpenChats = new Map<string, OpenChatState>();
@@ -291,7 +294,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           }
         }
       } catch (error) {
-        console.log('[Workspace] No chat history found, trying legacy conversation loading');
+        log.debug('No chat history found, trying legacy conversation loading');
         // Fallback to legacy conversation loading for migration
         const conversationData = await window.electronAPI.loadConversation(id, workspace.foldersPath);
         initialState.messages = conversationData.messages;
@@ -355,7 +358,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const workspaces = await window.electronAPI.listWorkspaces();
       set({ workspaces });
     } catch (error) {
-      console.error('Error switching workspace:', error);
+      log.error('Error switching workspace:', error);
     } finally {
       set({ isLoading: false });
     }
@@ -396,7 +399,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         set({ workspaces, workspaceStates: newStates });
       }
     } catch (error) {
-      console.error('Error deleting workspace:', error);
+      log.error('Error deleting workspace:', error);
       throw error;
     }
   },
@@ -483,7 +486,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       // If no workspaces exist, create a default one
       if (workspaces.length === 0) {
-        console.log('No workspaces found, creating Default Workspace...');
+        log.info('No workspaces found, creating Default Workspace...');
         await get().createWorkspace('Default Workspace');
         return;
       }
@@ -504,7 +507,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         await get().switchWorkspace(workspaces[0].id);
       }
     } catch (error) {
-      console.error('Error restoring last workspace:', error);
+      log.error('Error restoring last workspace:', error);
     }
   },
 
@@ -577,7 +580,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       return chat;
     } catch (error) {
-      console.error('Error creating new chat:', error);
+      log.error('Error creating new chat:', error);
       return null;
     }
   },
@@ -608,7 +611,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         // For now, we'll use the fact that sessionId is stored in the chat
         messages = result.sessionId === chat.sessionId ? result.messages : [];
       } catch (error) {
-        console.error('Error loading chat messages:', error);
+        log.error('Error loading chat messages:', error);
       }
     }
 
@@ -783,7 +786,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const claudeStore = useClaudeStore.getState();
       claudeStore.setMessagesFromWorkspace(messages, false, sessionId);
     } catch (error) {
-      console.error('Error deleting chat:', error);
+      log.error('Error deleting chat:', error);
     }
   },
 
@@ -916,7 +919,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const claudeStore = useClaudeStore.getState();
       claudeStore.setMessagesFromWorkspace(messages, false, sessionId);
     } catch (error) {
-      console.error('Error loading chat history:', error);
+      log.error('Error loading chat history:', error);
     }
   },
 
@@ -948,7 +951,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     // Mark as unread if any non-user message arrives to inactive chat (assistant text or tool calls)
     const hasUnread = targetChat.hasUnread || (isInactiveChat && message.role !== 'user');
 
-    console.log('[addMessageToChat]', { chatId, activeChatId: currentState.activeChatId, isInactiveChat, role: message.role, hasUnread });
+    log.debug('addMessageToChat', { chatId, activeChatId: currentState.activeChatId, isInactiveChat, role: message.role, hasUnread });
 
     const newOpenChats = new Map(currentState.openChats);
     newOpenChats.set(chatId, {
@@ -1024,7 +1027,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const tree = await window.electronAPI.readDirectory(currentWorkspace.foldersPath);
       get().setFileTree(tree);
     } catch (error) {
-      console.error('Error refreshing file tree:', error);
+      log.error('Error refreshing file tree:', error);
     }
   },
 }));

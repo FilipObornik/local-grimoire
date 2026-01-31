@@ -1,6 +1,9 @@
 import { IpcMain, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.workspace;
 
 // Types - inlined to avoid import issues
 interface WorkspaceFolder {
@@ -148,11 +151,11 @@ export function listWorkspaces(): WorkspaceSummary[] {
           lastOpenedAt: metadata.lastOpenedAt,
         });
       } catch (err) {
-        console.error(`Error reading workspace metadata at ${metadataPath}:`, err);
+        log.error(`Error reading workspace metadata at ${metadataPath}:`, err);
       }
     }
   } catch (err) {
-    console.error('Error listing workspaces:', err);
+    log.error('Error listing workspaces:', err);
   }
 
   // Sort by last opened (most recent first)
@@ -233,7 +236,7 @@ export function loadWorkspace(id: string): Workspace | null {
       foldersPath: path.join(summary.path, 'folders'),
     };
   } catch (err) {
-    console.error(`Error loading workspace ${id}:`, err);
+    log.error(`Error loading workspace ${id}:`, err);
     return null;
   }
 }
@@ -261,7 +264,7 @@ export function deleteWorkspace(id: string): boolean {
     fs.rmSync(summary.path, { recursive: true });
     return true;
   } catch (err) {
-    console.error(`Error deleting workspace ${id}:`, err);
+    log.error(`Error deleting workspace ${id}:`, err);
     return false;
   }
 }
@@ -292,7 +295,7 @@ export function addFolderToWorkspace(
   try {
     fs.symlinkSync(folderPath, symlinkPath, 'dir');
   } catch (err) {
-    console.error('Error creating symlink:', err);
+    log.error('Error creating symlink:', err);
     throw new Error(`Failed to create symlink: ${(err as Error).message}`);
   }
 
@@ -347,7 +350,7 @@ export function removeFolderFromWorkspace(
       fs.unlinkSync(symlinkPath);
     }
   } catch (err) {
-    console.error('Error removing symlink:', err);
+    log.error('Error removing symlink:', err);
     throw new Error(`Failed to remove symlink: ${(err as Error).message}`);
   }
 

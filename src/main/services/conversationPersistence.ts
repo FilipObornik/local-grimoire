@@ -2,6 +2,9 @@ import { IpcMain, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.conversation;
 
 // IPC channel names
 const IPC_CHANNELS = {
@@ -60,7 +63,7 @@ function loadSessionMapping(): SessionMapping {
       return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     }
   } catch (error) {
-    console.error('Error loading session mapping:', error);
+    log.error('Error loading session mapping:', error);
   }
   return {};
 }
@@ -74,7 +77,7 @@ function saveSessionMapping(mapping: SessionMapping): void {
     }
     fs.writeFileSync(getSessionMappingPath(), JSON.stringify(mapping, null, 2), 'utf-8');
   } catch (error) {
-    console.error('Error saving session mapping:', error);
+    log.error('Error saving session mapping:', error);
   }
 }
 
@@ -132,11 +135,11 @@ function parseClaudeSession(sessionPath: string): ClaudeMessage[] {
         }
       } catch (parseError) {
         // Skip malformed lines
-        console.error('Error parsing JSONL line:', parseError);
+        log.warn('Error parsing JSONL line:', parseError);
       }
     }
   } catch (error) {
-    console.error('Error reading session file:', error);
+    log.error('Error reading session file:', error);
   }
 
   return messages;
@@ -147,12 +150,12 @@ function loadConversation(workspaceId: string, workspaceCwd: string): Conversati
   const mapping = loadSessionMapping();
   const sessionId = mapping[workspaceId] || null;
 
-  console.log('[ConversationPersistence] Loading conversation for workspace:', workspaceId);
-  console.log('[ConversationPersistence] Session mapping:', mapping);
-  console.log('[ConversationPersistence] SessionId from mapping:', sessionId);
+  log.debug('Loading conversation for workspace:', workspaceId);
+  log.debug('Session mapping:', mapping);
+  log.debug('SessionId from mapping:', sessionId);
 
   if (!sessionId) {
-    console.log('[ConversationPersistence] No sessionId found, returning empty');
+    log.debug('No sessionId found, returning empty');
     return { messages: [], sessionId: null };
   }
 
@@ -161,19 +164,19 @@ function loadConversation(workspaceId: string, workspaceCwd: string): Conversati
   const projectDir = path.join(getClaudeProjectsDir(), projectFolder);
   const sessionPath = path.join(projectDir, `${sessionId}.jsonl`);
 
-  console.log('[ConversationPersistence] Looking for session file at:', sessionPath);
-  console.log('[ConversationPersistence] File exists:', fs.existsSync(sessionPath));
+  log.debug('Looking for session file at:', sessionPath);
+  log.debug('File exists:', fs.existsSync(sessionPath));
 
   if (!fs.existsSync(sessionPath)) {
     // Session file doesn't exist anymore, clear the mapping
-    console.log('[ConversationPersistence] Session file not found, clearing mapping');
+    log.debug('Session file not found, clearing mapping');
     mapping[workspaceId] = null;
     saveSessionMapping(mapping);
     return { messages: [], sessionId: null };
   }
 
   const messages = parseClaudeSession(sessionPath);
-  console.log('[ConversationPersistence] Loaded', messages.length, 'messages');
+  log.debug('Loaded', messages.length, 'messages');
   return { messages, sessionId };
 }
 
@@ -232,22 +235,22 @@ export function setupConversationHandlers(ipcMain: IpcMain) {
     IPC_CHANNELS.CONVERSATION_SAVE_SESSION_ID,
     async (_event, workspaceId: string, sessionId: string | null): Promise<void> => {
       const mappingPath = getSessionMappingPath();
-      console.log('[ConversationPersistence] === SAVE SESSION ID ===');
-      console.log('[ConversationPersistence] workspaceId:', workspaceId);
-      console.log('[ConversationPersistence] sessionId:', sessionId);
-      console.log('[ConversationPersistence] mappingPath:', mappingPath);
+      log.debug('=== SAVE SESSION ID ===');
+      log.debug('workspaceId:', workspaceId);
+      log.debug('sessionId:', sessionId);
+      log.debug('mappingPath:', mappingPath);
 
       const mapping = loadSessionMapping();
-      console.log('[ConversationPersistence] Current mapping:', JSON.stringify(mapping));
+      log.debug('Current mapping:', JSON.stringify(mapping));
 
       mapping[workspaceId] = sessionId;
-      console.log('[ConversationPersistence] New mapping:', JSON.stringify(mapping));
+      log.debug('New mapping:', JSON.stringify(mapping));
 
       saveSessionMapping(mapping);
 
       // Verify it was saved
       const verifyMapping = loadSessionMapping();
-      console.log('[ConversationPersistence] Verified mapping:', JSON.stringify(verifyMapping));
+      log.debug('Verified mapping:', JSON.stringify(verifyMapping));
     }
   );
 

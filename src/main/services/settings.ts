@@ -1,6 +1,9 @@
 import { IpcMain, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.settings;
 
 // IPC channel names - inlined to avoid import issues
 const IPC_CHANNELS = {
@@ -41,7 +44,7 @@ function loadSettings(): Settings {
       return { ...defaultSettings, ...JSON.parse(content) };
     }
   } catch (error) {
-    console.error('Error loading settings:', error);
+    log.error('Error loading settings:', error);
   }
   return defaultSettings;
 }
@@ -55,7 +58,7 @@ function saveSettings(settings: Settings): void {
     }
     fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf-8');
   } catch (error) {
-    console.error('Error saving settings:', error);
+    log.error('Error saving settings:', error);
   }
 }
 

@@ -1,8 +1,11 @@
 import { IpcMain, Dialog, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
+import { loggers } from '../../shared/logger';
 
-// IPC channel names - inlined to avoid import issues
+const log = loggers.fileSystem;
+
+// IPC channel names - keep in sync with src/shared/types.ts
 const IPC_CHANNELS = {
   OPEN_FOLDER_DIALOG: 'fs:open-folder-dialog',
   READ_DIRECTORY: 'fs:read-directory',
@@ -66,9 +69,9 @@ function createClaudeMd(projectPath: string): void {
   const claudeMdPath = path.join(projectPath, 'CLAUDE.md');
   try {
     fs.writeFileSync(claudeMdPath, CLAUDE_MD_CONTENT, 'utf-8');
-    console.log('Created CLAUDE.md at:', claudeMdPath);
+    log.debug('Created CLAUDE.md at:', claudeMdPath);
   } catch (error) {
-    console.error('Failed to create CLAUDE.md:', error);
+    log.error('Failed to create CLAUDE.md:', error);
   }
 }
 
@@ -78,10 +81,10 @@ function deleteClaudeMd(projectPath: string): void {
   try {
     if (fs.existsSync(claudeMdPath)) {
       fs.unlinkSync(claudeMdPath);
-      console.log('Deleted CLAUDE.md from:', claudeMdPath);
+      log.debug('Deleted CLAUDE.md from:', claudeMdPath);
     }
   } catch (error) {
-    console.error('Failed to delete CLAUDE.md:', error);
+    log.error('Failed to delete CLAUDE.md:', error);
   }
 }
 
@@ -93,7 +96,7 @@ export function cleanupClaudeMd(): void {
   }
 }
 
-// Types - inlined
+// Types - keep in sync with src/shared/types.ts
 interface FileNode {
   id: string;
   name: string;
@@ -132,7 +135,7 @@ function buildFileTree(dirPath: string, showHidden = false): FileNode[] {
           isDirectory = realStats.isDirectory();
         } catch (symlinkError) {
           // Broken symlink - skip it
-          console.warn('Broken symlink:', fullPath, symlinkError);
+          log.warn('Broken symlink:', fullPath, symlinkError);
           continue;
         }
       }
@@ -158,7 +161,7 @@ function buildFileTree(dirPath: string, showHidden = false): FileNode[] {
       return a.name.localeCompare(b.name);
     });
   } catch (error) {
-    console.error('Error reading directory:', error);
+    log.error('Error reading directory:', error);
     return [];
   }
 }
@@ -187,7 +190,7 @@ function findFileByName(dirPath: string, fileName: string): string | null {
 
     return null;
   } catch (error) {
-    console.error('Error searching for file:', error);
+    log.error('Error searching for file:', error);
     return null;
   }
 }

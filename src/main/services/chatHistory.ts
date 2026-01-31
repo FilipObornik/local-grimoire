@@ -2,6 +2,9 @@ import { IpcMain, app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { loggers } from '../../shared/logger';
+
+const log = loggers.chatHistory;
 
 // Types - inlined to avoid import issues
 interface Chat {
@@ -109,7 +112,7 @@ export function loadChatHistory(workspaceId: string): ChatHistoryData {
     const content = fs.readFileSync(filePath, 'utf-8');
     return JSON.parse(content) as ChatHistoryData;
   } catch (error) {
-    console.error('Error loading chat history:', error);
+    log.error('Error loading chat history:', error);
     return { chats: [], openChatIds: [] };
   }
 }
@@ -119,7 +122,7 @@ export function saveChatHistory(workspaceId: string, data: ChatHistoryData): voi
   const filePath = getChatHistoryPath(workspaceId);
 
   if (!filePath) {
-    console.error('Cannot save chat history: workspace not found');
+    log.error('Cannot save chat history: workspace not found');
     return;
   }
 
@@ -137,7 +140,7 @@ export function saveChatHistory(workspaceId: string, data: ChatHistoryData): voi
   try {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
   } catch (error) {
-    console.error('Error saving chat history:', error);
+    log.error('Error saving chat history:', error);
   }
 }
 
@@ -257,7 +260,7 @@ function parseClaudeSession(sessionPath: string): ClaudeMessage[] {
       }
     }
   } catch (error) {
-    console.error('Error reading session file:', error);
+    log.error('Error reading session file:', error);
   }
 
   return messages;
